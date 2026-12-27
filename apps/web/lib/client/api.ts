@@ -26,6 +26,7 @@ export async function api<T>(
     method: body === undefined ? "GET" : "POST",
     headers: {
       "Content-Type": "application/json",
+      "X-Hutian-Scope": "desktop",
       ...(viewer ? { "X-Hutian-Viewer": viewer } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),

@@ -1,9 +1,12 @@
 // @vitest-environment node
+import { generateKeyPairSync, sign } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import * as backup from "@/app/api/backup/route";
+import { POST as catalog } from "@/app/api/catalog/route";
+import { POST as developers } from "@/app/api/developers/route";
 import { POST as hub } from "@/app/api/hub/route";
 import { POST as publish } from "@/app/api/market/route";
 import * as schema from "@/server/db/schema";
@@ -111,4 +114,71 @@ test("文档恢复重复导入不累加，冲突时保留两份，超过配额�
     413,
   );
   expect(await read("writer")).toHaveLength(1);
+});
+test("开发者签名绑定账号，仅其他管理员可以认证，更新密钥需重新审核", async () => {
+  function proof(user: string) {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    return {
+      action: "register",
+      publicKey: publicKey.export({ format: "der", type: "spki" }).toString("base64"),
+      signature: sign(null, Buffer.from(`hutian-developer/1\n${user}`), privateKey).toString(
+        "base64",
+      ),
+    };
+  }
+  const first = proof("writer");
+  const send = (id: string, input: unknown) => developers(request(id, input));
+  expect((await send("other", first)).status).toBe(400);
+  expect((await send("writer", first)).ok).toBe(true);
+  const approve = { action: "review", id: "writer", publicKey: first.publicKey, verified: true };
+  expect((await send("writer", approve)).status).toBe(403);
+  expect((await send("manager", approve)).ok).toBe(true);
+  const list = async () => (await send("other", { action: "list" })).json();
+  expect(await list()).toMatchObject([{ id: "writer", verified: true }]);
+  expect((await send("writer", proof("writer"))).ok).toBe(true);
+  expect((await send("manager", approve)).status).toBe(409);
+  expect(await list()).toEqual([]);
+  const self = proof("manager");
+  await send("manager", self);
+  expect(
+    (await send("manager", { ...approve, id: "manager", publicKey: self.publicKey })).status,
+  ).toBe(403);
+});
+
+test("社区目录按 30 条分页，排除个人私有内容，桌面仅获取自身应用和官方包", async () => {
+  const items = Array.from({ length: 34 }, (_, i) => ({
+    id: `feed-${i}`,
+    ownerId: "writer",
+    name: `示例%${i}`,
+    kind: "html" as const,
+    description: "示例",
+    category: "开发" as const,
+    icon: "cube" as const,
+    version: "1.0.0",
+    isPublic: i !== 33,
+  }));
+  await db.insert(schema.apps).values(items);
+  await db.insert(schema.releases).values(
+    items.map((row) => ({
+      appId: row.id,
+      version: "1.0.0",
+      digest: "x",
+      payload: "<p>私人内容</p>",
+      bytes: 18,
+    })),
+  );
+  const desk = await loadDesktop(db, viewer("other"), "desktop");
+  expect(desk.apps.some((a) => a.id.startsWith("feed-"))).toBe(false);
+  const get = async (offset: number) =>
+    (await catalog(request("other", { query: "示例%", offset }))).json();
+  const first = await get(0),
+    last = await get(30);
+  expect(first.items).toHaveLength(30);
+  expect(first.more).toBe(true);
+  expect(last.items).toHaveLength(3);
+  expect(last.more).toBe(false);
+  const ids = new Set([...first.items, ...last.items].map((i) => i.id));
+  expect(ids.size).toBe(33);
+  expect(ids.has("feed-33")).toBe(false);
+  expect(JSON.stringify(first.items)).not.toContain("私人内容");
 });

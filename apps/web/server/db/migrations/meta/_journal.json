@@ -22,6 +22,20 @@
       "when": 1798364744635,
       "tag": "0002_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798413830125,
+      "tag": "0003_platform",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798414449623,
+      "tag": "0004_app_ownership",
+      "breakpoints": true
     }
   ]
 }

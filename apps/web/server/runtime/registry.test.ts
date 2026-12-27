@@ -64,3 +64,21 @@ test("待启动和正在关闭的窗口都计算入并发限额", () => {
   slot.cancel();
   registry.reserve({ ...target, userId: "more" });
 });
+
+test("后台服务在原窗口关闭后才能重连，旧窗口的退出请求不影响新窗口", () => {
+  const registry = new RuntimeRegistry();
+  const first = registry.reserve(target).start(processStub);
+  registry.background(target);
+  const next = { ...target, windowId: "detached" };
+  expect(registry.canReconnect(next)).toBe(false);
+  registry.detach(target);
+  expect(registry.canReconnect({ ...next, sessionId: "another" })).toBe(false);
+  expect(registry.canReconnect(next)).toBe(true);
+  registry.reconnect(next);
+  expect(first.call).toHaveBeenCalledOnce();
+  registry.stop(target);
+  expect(first.close).not.toHaveBeenCalled();
+  registry.stop(next);
+  expect(first.close).toHaveBeenCalledOnce();
+  expect(registry.list(target.userId, target.sessionId)).toHaveLength(0);
+});

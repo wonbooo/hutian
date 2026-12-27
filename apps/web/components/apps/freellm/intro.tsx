@@ -86,7 +86,10 @@ export function Intro({ choose }: { choose: (s: string) => void }) {
     </div>
   );
 }
+
+import { useDesktop } from "@/components/desktop/state";
 export function Setup({ info, refresh }: { info?: FreeLlmInfo; refresh: () => void }) {
+  const { open } = useDesktop();
   return (
     <div className="m-auto max-w-md px-6 py-10">
       <AssistantMark large />
@@ -100,8 +103,15 @@ export function Setup({ info, refresh }: { info?: FreeLlmInfo; refresh: () => vo
       {info?.state === "missing" ? (
         <>
           <p className="mt-3 text-sm leading-6 text-hint">
-            管理员可以在壶天项目根目录启动本机网关。需要无特权 Podman，首次启动会下载镜像和约 523 MB
-            的模型。
+            <button
+              type="button"
+              className="mb-3 block rounded-lg bg-brand px-4 py-2 text-white"
+              onClick={() => open("settings", { section: "runtime" })}
+            >
+              打开运行环境
+            </button>
+            安装版请在本机主窗口添加网关。源码部署的管理员可以在壶天项目根目录启动本机网关。需要无特权
+            Podman，首次启动会下载镜像和约 523 MB 的模型。
           </p>
           <div className="my-3 flex items-center justify-between rounded-xl border bg-slate-50 p-3">
             <code className="text-sm">pnpm freellm:up</code>

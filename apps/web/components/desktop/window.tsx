@@ -7,7 +7,16 @@ import { AppGlyph } from "./icon";
 import { useKeyboard } from "./keyboard";
 import { isZone, snapEdge, type Zone, zoneBounds, zoneNames } from "./layout";
 import { useDesktop } from "./state";
-import { type Bounds, defaultBounds, fitBounds, useWindows, type WindowState } from "./windows";
+import {
+  appBase,
+  type Bounds,
+  canClone,
+  defaultBounds,
+  duplicate,
+  fitBounds,
+  useWindows,
+  type WindowState,
+} from "./windows";
 
 function position(node: HTMLElement, bounds: Bounds) {
   for (const [key, value] of Object.entries(bounds))
@@ -42,7 +51,7 @@ export function AppWindow({
     moved?: boolean;
     preview?: Zone;
   } | null>(null);
-  const { requestClose: close, dirty } = useDesktop();
+  const { requestClose: close, dirty, notify } = useDesktop();
   const { focus, minimize, maximize, pin, place, remember } = useWindows.getState();
   const { id } = item;
   const { label: shortcut, aria } = useKeyboard();
@@ -148,7 +157,8 @@ export function AppWindow({
             (id === "publish" && e.target instanceof HTMLInputElement) ||
             (e.target instanceof HTMLElement && e.target.isContentEditable)
           ) {
-            if (["publish", "devtoys", "powertoys", "flows"].includes(id)) dirty.current.add(id);
+            if (["publish", "devtoys", "powertoys", "flows"].includes(appBase(id)))
+              dirty.current.add(id);
           }
         }}
         ref={ref}
@@ -220,6 +230,26 @@ export function AppWindow({
                   align="end"
                   onCloseAutoFocus={(e) => e.preventDefault()}
                 >
+                  {canClone(id) && (
+                    <DropdownMenu.Item
+                      className="menu-item"
+                      onSelect={() => duplicate(id, item.intent.section)}
+                    >
+                      新建同类窗口
+                    </DropdownMenu.Item>
+                  )}
+                  {window.hutianDesktop && (
+                    <DropdownMenu.Item
+                      className="menu-item"
+                      onSelect={() =>
+                        void window.hutianDesktop
+                          ?.detach(appBase(id))
+                          .catch(() => notify("无法打开独立窗口", undefined, true))
+                      }
+                    >
+                      在独立窗口打开
+                    </DropdownMenu.Item>
+                  )}
                   <DropdownMenu.Item className="menu-item" onSelect={() => place(id)}>
                     自由窗口{!item.zone && <Check className="ml-auto" />}
                   </DropdownMenu.Item>

@@ -19,6 +19,7 @@ import { z } from "zod";
 import { useDesktop } from "@/components/desktop/state";
 import { Button } from "@/components/ui/button";
 import { api, message } from "@/lib/client/api";
+import { forget, recover, remember } from "@/lib/client/recovery";
 import { cn } from "@/lib/utils";
 import { type AppDocument, documentSchema, taskLabel } from "@/lib/validation/market";
 
@@ -28,6 +29,7 @@ type Entry = {
   changes: number;
   saved: number;
   failed?: boolean;
+  merged?: boolean;
 };
 type Content<Id extends AppDocument["appId"]> = Extract<AppDocument, { appId: Id }>["data"];
 
@@ -50,6 +52,12 @@ export function Documents({ id }: { id: AppDocument["appId"] }) {
         undefined,
         viewer.id,
       );
+      const previous = recover(
+        viewer.id,
+        documentSchema.parse({ appId: id, data: result.data }),
+        result.revision,
+      );
+      if (previous) return previous;
       return {
         revision: result.revision,
         document: documentSchema.parse({ appId: id, data: result.data }),
@@ -75,6 +83,7 @@ export function Documents({ id }: { id: AppDocument["appId"] }) {
       );
     },
     onSuccess: ({ revision }, entry) => {
+      forget(viewer.id, entry.document);
       client.setQueryData<Entry>(key, (current) =>
         current ? { ...current, revision, saved: entry.changes, failed: false } : current,
       );
@@ -139,6 +148,11 @@ export function Documents({ id }: { id: AppDocument["appId"] }) {
       item ? { ...item, changes: item.changes + 1, document: parsed.data, failed: false } : item,
     );
     if (!current) return;
+    try {
+      remember(viewer.id, current.document, current.revision);
+    } catch {
+      notify("无法保存本机草稿，请先复制内容", id, true);
+    }
     setEditing(current);
     clearTimeout(delayed.current?.timer);
     const flush = () => save.mutate(current);
@@ -168,6 +182,7 @@ export function Documents({ id }: { id: AppDocument["appId"] }) {
       >
         {visible?.failed && dirty ? (
           <>
+            {visible.merged && <span>已合并本机副本，请核对后重试</span>}
             <span className="text-rose-600">保存失败</span>
             <button type="button" className="text-brand" onClick={() => save.mutate(draft.data)}>
               重试
@@ -181,6 +196,7 @@ export function Documents({ id }: { id: AppDocument["appId"] }) {
                   body: "将丢弃尚未保存的本地修改，使用服务器上的最新版本。",
                   label: "重新载入",
                   onAccept: () => {
+                    forget(viewer.id, document);
                     save.reset();
                     setEditing(undefined);
                     void draft.refetch();

@@ -5,6 +5,9 @@ import { defineConfig, devices } from "@playwright/test";
 const port = Number(process.env.HUTIAN_E2E_PORT ?? 3188);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("无效的测试端口");
 const baseURL = `http://localhost:${port}`;
+// 工作进程没有命令行里的文件名。发现用例前设置循环次数，让主进程和工作进程使用相同配置。
+if (process.argv.some((arg) => arg.includes("stability.spec.ts")))
+  process.env.HUTIAN_SOAK_CYCLES ??= "200";
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,

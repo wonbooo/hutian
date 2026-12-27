@@ -6,13 +6,19 @@
 
 [下载桌面客户端](https://github.com/wonbooo/hutian/releases/latest) · [本机启动](#本机启动) · [构建与发布](apps/desktop/README.md#github-构建与发布)
 
-本分支版本为 **0.2.0**。安装后选择「在这台电脑上使用」，客户端会在本机启动 Web 服务和数据库。也可以输入团队的 HTTPS 地址，先测试连接再进入。已发布的旧版 v0.1.0 仍需要[手动启动服务](#本机启动)。
+本分支版本为 **0.2.1**。安装后选择「在这台电脑上使用」，客户端会在本机启动 Web 服务和数据库。也可以输入团队的 HTTPS 地址，先测试连接再进入。如果使用 v0.1.0 客户端，需要[手动启动服务](#本机启动)。
 
-[桌面与数据管理](docs/workspace.md) · [开发者指南与 SDK](docs/sdk.md) · [团队部署与审核](docs/platform.md) · [计数器示例](examples/counter)
+[0.2.1 新功能与升级](docs/0.2.1.md) · [桌面与数据管理](docs/workspace.md) · [开发者指南与 SDK](docs/sdk.md) · [团队部署与审核](docs/platform.md) · [计数器示例](examples/counter)
 
-![壶天桌面](docs/screenshots/desktop.webp)
+![壶天桌面和组件](docs/screenshots/widgets-021.jpg)
 
-[逛坊市](docs/screenshots/market.webp) · [发布应用](docs/screenshots/publish.webp) · [运行 Node.js](docs/screenshots/node.webp) · [手机视图](docs/screenshots/mobile.webp)
+[星图](docs/screenshots/launcher-021.jpg) · [开发者中心](docs/screenshots/studio-021.jpg) · [逛坊市](docs/screenshots/market.webp) · [发布应用](docs/screenshots/publish.webp) · [运行 Node.js](docs/screenshots/node.webp) · [手机视图](docs/screenshots/mobile.webp)
+
+## 从桌面开始
+
+按 `Ctrl + K`（Mac 用 `⌘ + K`）搜索文件、工作流、开发者中心、应用源、Markdown 编辑器、剪贴板、知识库或接口调试。按 `Alt + Shift + M` 查看任务、分屏和管理 Node.js 服务，`Alt + Shift + Y` 可重开最近关闭的应用。
+
+在「设置 → 桌面外观」添加便签等组件，在「运行环境」配置模型与容器，在「同步与备份」创建恢复点、导出加密分卷或与同账号的其他设备传输文件。
 
 ## 用一次工作流
 
@@ -42,7 +48,7 @@
 
 ## 本机启动
 
-以下步骤供源码开发、独立 Web 服务和 v0.1.0 客户端使用。0.2.0 安装包首次进入本机桌面时会自动准备运行环境。
+以下步骤供源码开发、独立 Web 服务和 v0.1.0 客户端使用。0.2.1 安装包首次进入本机桌面时会自动准备运行环境。
 
 使用 Node.js 22.12 以上和 pnpm 10.28 以上。在仓库根目录执行以下命令。
 
@@ -83,7 +89,7 @@ pnpm dev:web
 
 首次启用会获取官方 Node 24 Alpine 镜像并固定摘要。自定义连接可传 `--connection=连接名`。本机模式允许该本机站点的访客启动容器，只用于本人开发和可信示例。请勿将该模式暴露到公网。
 
-打开「坊市 → Node.js → 时光邮戳」，下载、打开，写下一句话再点击「盖上邮戳」。最小化后再打开，计数会延续。关闭窗口会停止服务，下一次从头计数。
+打开「坊市 → Node.js → 时光邮戳」，下载、打开，写下一句话再点击「盖上邮戳」。最小化后再打开，计数会延续。默认关闭窗口会停止服务，示例下一次从头计数。需要关窗后继续运行时，可在任务管理器中开启后台。
 
 ![在壶天桌面运行的 Node.js 示例](docs/screenshots/node.webp)
 

@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,7 +26,7 @@ import { AppGlyph } from "@/components/desktop/icon";
 import { useDesktop } from "@/components/desktop/state";
 import type { Intent } from "@/components/desktop/windows";
 import { Button } from "@/components/ui/button";
-import { desktopKey } from "@/lib/client/api";
+import { api, desktopKey } from "@/lib/client/api";
 import { type CatalogApp, canUpdate, categories, formatBytes, kinds, matches } from "@/lib/market";
 import { cn } from "@/lib/utils";
 import { Community } from "./community";
@@ -55,9 +55,39 @@ export function Market({ intent }: { intent: Intent }) {
   const [source, setSource] = useState("所有来源");
   const [detail, setDetail] = useState(intent.detail);
   const [refreshing, setRefreshing] = useState(false);
-  const selected = data.apps.find((app) => app.id === detail);
+  const catalog = useInfiniteQuery({
+    queryKey: ["catalog", data.viewer.id, data.revision, query, category, section],
+    queryFn: ({ pageParam, signal }) => {
+      signal.throwIfAborted();
+      return api<{ items: CatalogApp[]; more: boolean }>(
+        "catalog",
+        {
+          query: query.trim().slice(0, 120),
+          category: category === "全部" ? undefined : category,
+          kind:
+            section === "software"
+              ? "html"
+              : ["node", "service"].includes(section)
+                ? section
+                : undefined,
+          offset: pageParam,
+        },
+        data.viewer.id,
+      );
+    },
+    enabled:
+      !["installed", "updates"].includes(section) && !["壶天官方", "我的发布"].includes(source),
+    initialPageParam: 0,
+    getNextPageParam: (page, pages) => (page.more ? pages.length * 30 : undefined),
+  });
+  const all = Array.from(
+    new Map(
+      [...(catalog.data?.pages.flatMap((p) => p.items) ?? []), ...data.apps].map((a) => [a.id, a]),
+    ).values(),
+  );
+  const selected = all.find((app) => app.id === detail);
   const updates = data.apps.filter(canUpdate).length;
-  const results = data.apps
+  const results = all
     .filter((app) => {
       if (
         (source === "壶天官方" && !app.official) ||
@@ -127,6 +157,9 @@ export function Market({ intent }: { intent: Intent }) {
               {sections.find((item) => item.id === section)?.label}
             </h3>
             <div className="flex min-w-0 items-center gap-1.5">
+              <Button variant="outline" size="sm" onClick={() => open("sources")}>
+                应用源
+              </Button>
               <label className="relative min-w-0">
                 <Search className="absolute top-2.5 left-3 size-4 text-hint" />
                 <input
@@ -147,7 +180,10 @@ export function Market({ intent }: { intent: Intent }) {
                 disabled={refreshing}
                 onClick={async () => {
                   setRefreshing(true);
-                  await client.invalidateQueries({ queryKey: desktopKey });
+                  await Promise.all([
+                    client.invalidateQueries({ queryKey: desktopKey }),
+                    client.invalidateQueries({ queryKey: ["catalog", data.viewer.id] }),
+                  ]);
                   setRefreshing(false);
                 }}
               >
@@ -256,7 +292,21 @@ export function Market({ intent }: { intent: Intent }) {
                 </article>
               ))}
             </div>
-            {!results.length && (
+            {catalog.hasNextPage && (
+              <Button
+                variant="outline"
+                disabled={catalog.isFetching}
+                onClick={() => void catalog.fetchNextPage()}
+              >
+                加载更多社区应用
+              </Button>
+            )}
+            {catalog.error && (
+              <Button variant="ghost" onClick={() => void catalog.refetch()}>
+                加载社区目录失败，重试
+              </Button>
+            )}
+            {!results.length && !catalog.isFetching && (
               <div className="flex flex-col items-center gap-3 py-16 text-center text-sm text-hint">
                 {section === "updates" && !query ? (
                   <>

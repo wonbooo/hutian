@@ -58,6 +58,7 @@ export function applyFiles(
           const nested = ids.get(row.parent ?? "");
           return {
             ...row,
+            received: undefined,
             id: ids.get(row.id) ?? crypto.randomUUID(),
             parent: nested ?? parent,
             file:

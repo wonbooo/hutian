@@ -8,13 +8,28 @@ export type Bounds = { x: number; y: number; width: number; height: number };
 export type Intent = {
   section?: string;
   detail?: string;
+  bundle?: import("@/lib/validation/market").PublishInput;
+  command?: string;
+  flow?: import("@/lib/flows").Flow;
   html?: string;
   text?: string;
   search?: string;
   localInput?: LocalInput;
   assistantDraft?: { source: string; question: string };
 };
+export const appBase = (id: string) => id.split("~")[0] || id;
+export const canClone = (id: string) =>
+  ["files", "calculator", "devtoys", "powertoys", "http", "notebook"].includes(appBase(id));
+export function duplicate(id: string, section?: string) {
+  const base = appBase(id);
+  if (!canClone(base)) return;
+  const store = useWindows.getState();
+  let n = 2;
+  while (store.windows.some((w) => w.id === `${base}~${n}`)) n++;
+  store.open(`${base}~${n}`, { section });
+}
 export type WindowState = {
+  started?: number;
   id: string;
   hidden: boolean;
   full: boolean;
@@ -27,6 +42,7 @@ export type WindowState = {
 };
 
 type WindowStore = {
+  recent: string[];
   windows: WindowState[];
   desktopSnapshot: string[];
   cycle: (direction: 1 | -1) => void;
@@ -59,6 +75,7 @@ function nextLayer(items: WindowState[]) {
 // 只改变层级，不重新排列 DOM 节点。移动 iframe 节点会重置正在运行的应用。
 export const useWindows = create<WindowStore>((set, get) => ({
   windows: [],
+  recent: [],
   desktopSnapshot: [],
   pointer: "off",
   setPointer(pointer) {
@@ -145,7 +162,15 @@ export const useWindows = create<WindowStore>((set, get) => ({
         desktopSnapshot: [],
         windows: [
           ...windows,
-          { id, hidden: false, full: false, layer, revision: 0, intent: intent ?? {} },
+          {
+            id,
+            started: Date.now(),
+            hidden: false,
+            full: false,
+            layer,
+            revision: 0,
+            intent: intent ?? {},
+          },
         ],
       };
     });
@@ -159,7 +184,10 @@ export const useWindows = create<WindowStore>((set, get) => ({
     }));
   },
   close(id) {
-    set(({ windows, pointer, desktopSnapshot }) => ({
+    set(({ windows, pointer, desktopSnapshot, recent }) => ({
+      recent: windows.some((w) => w.id === id)
+        ? [id, ...recent.filter((r) => r !== id)].slice(0, 12)
+        : recent,
       desktopSnapshot: desktopSnapshot.filter((value) => value !== id),
       windows: windows.filter((w) => w.id !== id),
       pointer: id === "powertoys" ? "off" : pointer,
@@ -199,7 +227,7 @@ export const useWindows = create<WindowStore>((set, get) => ({
     });
   },
   clear() {
-    set({ windows: [], desktopSnapshot: [], pointer: "off" });
+    set({ windows: [], recent: [], desktopSnapshot: [], pointer: "off" });
   },
 }));
 

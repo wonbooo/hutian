@@ -1,9 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const cycles = Number(
-  process.env.HUTIAN_SOAK_CYCLES ??
-    (process.argv.some((arg) => arg.includes("stability.spec.ts")) ? 200 : 0),
-);
+const cycles = Number(process.env.HUTIAN_SOAK_CYCLES ?? 0);
 if (!Number.isSafeInteger(cycles) || cycles < 0 || cycles > 100000)
   throw Error("请设置有效的稳定性循环次数");
 if (cycles > 0)

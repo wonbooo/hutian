@@ -11,10 +11,19 @@ export type RuntimeTarget = {
 };
 
 type Instance = {
+  logs?: string[];
+  setBackground?: (value: boolean) => void;
   close: (message: string) => void;
   call: (call: NodeCall) => Promise<NodeResponse>;
 };
-type Slot = { target: RuntimeTarget; instance?: Instance; stopping: boolean };
+type Slot = {
+  started: number;
+  background: boolean;
+  detached?: boolean;
+  target: RuntimeTarget;
+  instance?: Instance;
+  stopping: boolean;
+};
 const keyOf = (t: RuntimeTarget) =>
   JSON.stringify([t.userId, t.sessionId, t.appId, t.version, t.windowId]);
 
@@ -22,6 +31,63 @@ const keyOf = (t: RuntimeTarget) =>
 export class RuntimeRegistry {
   private slots = new Map<string, Slot>();
 
+  list(userId: string, sessionId: string) {
+    return [...this.slots.values()]
+      .filter((s) => s.target.userId === userId && s.target.sessionId === sessionId)
+      .map((s) => ({
+        id: s.target.appId,
+        version: s.target.version,
+        session: s.target.windowId,
+        background: s.background,
+        started: s.started,
+        logs: s.instance?.logs ?? [],
+        state: s.stopping
+          ? "正在退出"
+          : !s.instance
+            ? "启动中"
+            : s.background
+              ? "后台运行"
+              : "运行中",
+      }));
+  }
+  background(target: RuntimeTarget) {
+    const slot = this.slots.get(keyOf(target));
+    if (!slot?.instance || slot.stopping) throw new AppError("该服务已停止", 410);
+    slot.background = !slot.background;
+    slot.instance.setBackground?.(slot.background);
+    return slot.background;
+  }
+  detach(target: RuntimeTarget) {
+    const slot = this.slots.get(keyOf(target));
+    if (slot?.background) slot.detached = true;
+    else this.stop(target);
+  }
+  private paused(target: RuntimeTarget) {
+    return [...this.slots.values()].find(
+      (s) =>
+        s.detached &&
+        s.background &&
+        !s.stopping &&
+        s.target.userId === target.userId &&
+        s.target.sessionId === target.sessionId &&
+        s.target.version === target.version &&
+        s.target.appId === target.appId,
+    );
+  }
+  canReconnect(target: RuntimeTarget) {
+    return !!this.paused(target);
+  }
+  reconnect(target: RuntimeTarget) {
+    const slot = this.paused(target);
+    if (!slot?.instance) return;
+    const key = keyOf(target);
+    if (this.slots.has(key)) throw new AppError("窗口已启动", 409);
+    this.slots.delete(keyOf(slot.target));
+    slot.detached = false;
+    slot.target = target;
+    this.slots.set(key, slot);
+    return slot.instance.call({ path: "/", method: "GET", body: "", contentType: "text/plain" });
+  }
   reserve(target: RuntimeTarget) {
     const key = keyOf(target);
     if (this.slots.has(key)) throw new AppError("此窗口已启动", 409);
@@ -30,10 +96,11 @@ export class RuntimeRegistry {
       Array.from(this.slots.values()).filter((s) => s.target.userId === target.userId).length >= 2
     )
       throw new AppError("运行窗口已满，请先关闭其他 Node.js 应用", 429);
-    const slot: Slot = { target, stopping: false };
+    const slot: Slot = { started: Date.now(), background: false, target, stopping: false };
     this.slots.set(key, slot);
     const release = () => {
-      if (this.slots.get(key) === slot) this.slots.delete(key);
+      const current = keyOf(slot.target);
+      if (this.slots.get(current) === slot) this.slots.delete(current);
     };
     return {
       start: <T extends Instance>(create: (onExit: () => void) => T) => {

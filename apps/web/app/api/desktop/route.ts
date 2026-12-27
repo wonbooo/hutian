@@ -7,7 +7,13 @@ import { runtime } from "@/server/runtime/registry";
 
 export function GET(request: Request) {
   return withUser(request, async (viewer) =>
-    Response.json(await loadDesktop(await getDb(), viewer)),
+    Response.json(
+      await loadDesktop(
+        await getDb(),
+        viewer,
+        request.headers.get("x-hutian-scope") === "desktop" ? "desktop" : undefined,
+      ),
+    ),
   );
 }
 
@@ -26,6 +32,12 @@ export function POST(request: Request) {
     if (command.action === "remove" || command.action === "purge")
       runtime.stopApp(viewer.id, command.id);
     if (command.action === "install") runtime.stopApp(viewer.id, command.id, command.version);
-    return Response.json(await loadDesktop(db, viewer));
+    return Response.json(
+      await loadDesktop(
+        db,
+        viewer,
+        request.headers.get("x-hutian-scope") === "desktop" ? "desktop" : undefined,
+      ),
+    );
   });
 }

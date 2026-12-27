@@ -8,7 +8,15 @@ import { PermissionPanel } from "@/components/market/grants";
 import { Button } from "@/components/ui/button";
 import { api, message, ServiceError } from "@/lib/client/api";
 import { sandboxDocument } from "@/lib/client/sandbox";
-import { callSchema, granted, grants, injectSdk, invokeStorage, namespace } from "@/lib/client/sdk";
+import {
+  callSchema,
+  commandKey,
+  granted,
+  grants,
+  injectSdk,
+  invokeStorage,
+  namespace,
+} from "@/lib/client/sdk";
 import { getPackage } from "@/lib/client/storage";
 import type { CatalogApp, Release } from "@/lib/market";
 import { type NodeCall, type NodeResponse, nodeCall } from "@/lib/validation/runtime";
@@ -42,7 +50,7 @@ function Failure({ text, retry }: { text: string; retry?: () => void }) {
   );
 }
 
-function HtmlApp({ name, id, release }: InstalledProps) {
+function HtmlApp({ name, id, release, command }: InstalledProps & { command?: string }) {
   const {
     data: { viewer },
   } = useDesktop();
@@ -71,7 +79,10 @@ function HtmlApp({ name, id, release }: InstalledProps) {
         )
           throw Error("请先在应用顶部授权");
         let result: string | boolean | null = true;
-        if (call.method === "send" || call.method === "notify") {
+        if (call.method === "register") {
+          const k = commandKey(viewer.id, id);
+          localStorage.setItem(k, JSON.stringify({ digest: release.digest, label: call.value }));
+        } else if (call.method === "send" || call.method === "notify") {
           if (Date.now() - last.current < 1500) throw Error("请求太频繁");
           last.current = Date.now();
           if (call.method === "notify") notify(`${name} · ${call.value}`, id);
@@ -144,7 +155,9 @@ function HtmlApp({ name, id, release }: InstalledProps) {
         sandbox="allow-scripts"
         allow={allow}
         className="block size-full border-0 bg-white"
-        srcDoc={sandboxDocument((release.permissions?.length ? injectSdk(token) : "") + pkg.data)}
+        srcDoc={sandboxDocument(
+          (release.permissions?.length ? injectSdk(token, command) : "") + pkg.data,
+        )}
       />
     </div>
   );
@@ -252,7 +265,7 @@ function NodeApp({
         .finally(() => port.close());
     }
     function shutdown() {
-      void api("runtime", { id, version, session, action: "close" }, viewer.id, true).catch(
+      void api("runtime", { id, version, session, action: "detach" }, viewer.id, true).catch(
         () => undefined,
       );
     }
@@ -282,7 +295,11 @@ function NodeApp({
       <div className="flex items-center gap-2 border-b bg-slate-50 px-3 py-2 text-xs text-hint">
         <CodeXml className="size-4 text-emerald-600" />
         Node.js · 独立容器
-        <span className="flex-1 text-right">闲置 5 分钟自动回收</span>
+        <span className="flex-1 text-right">
+          <button type="button" onClick={() => open("monitor")}>
+            任务管理器 · 未开启后台时闲置 5 分钟回收
+          </button>
+        </span>
       </div>
       <iframe
         className="w-full min-h-0 flex-1 border-0 bg-white"
@@ -297,7 +314,15 @@ function NodeApp({
   );
 }
 
-export function SandboxedApp({ app, active }: { app: CatalogApp; active: boolean }) {
+export function SandboxedApp({
+  app,
+  active,
+  command,
+}: {
+  app: CatalogApp;
+  active: boolean;
+  command?: string;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [generation, restart] = useState(0);
   const { open } = useDesktop();
@@ -310,7 +335,7 @@ export function SandboxedApp({ app, active }: { app: CatalogApp; active: boolean
       ) : app.kind === "node" ? (
         <NodeApp key={generation} frame={frame} retry={() => restart(generation + 1)} {...props} />
       ) : (
-        <HtmlApp {...props} />
+        <HtmlApp {...props} command={command} />
       )}
       {!active && (
         <button

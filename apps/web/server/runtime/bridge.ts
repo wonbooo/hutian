@@ -8,7 +8,9 @@ const http = require("node:http");
 const readline = require("node:readline");
 const input = readline.createInterface({input:process.stdin,crlfDelay:Infinity});
 const send = value=>process.stdout.write("@hutian "+JSON.stringify(value)+"\n");
-console.log = console.info = console.debug = () => {};
+console.log = console.info = console.debug = console.error;
+let record="",dirty=false;
+globalThis.hutian=Object.freeze({getData:()=>record,setData:(text)=>{if(typeof text!=="string"||text.length>65536)throw Error("应用存储最多 65536 字");record=text;dirty=true}});
 function call({path,method,body,contentType},start=Date.now()) {
   const req=http.request({
     host:"127.0.0.1",port:3000,path,method,
@@ -23,8 +25,8 @@ function call({path,method,body,contentType},start=Date.now()) {
     });
     response.on("end",()=>{
       const mime=(response.headers["content-type"]||"").split(";")[0].trim();
-      send({status:response.statusCode,body:Buffer.concat(chunks).toString("utf8"),
-        contentType:["text/html","application/json"].includes(mime)?mime:"text/plain"});
+      send({status:response.statusCode,...(dirty?{record}:{}),body:Buffer.concat(chunks).toString("utf8"),
+        contentType:["text/html","application/json"].includes(mime)?mime:"text/plain"});dirty=false;
     });
   });
   req.on("error",error=>{
@@ -38,7 +40,7 @@ let first=true;
 input.on("line",async line=>{
   const item=JSON.parse(line);
   if(first){
-    first=false;
+    first=false;record=item.initial||"";
     const filename=item.format==="mjs"?"/tmp/app.mjs":"/tmp/app.cjs";
     fs.writeFileSync(filename,item.source,{flag:"wx"});
     process.argv[1]=filename;

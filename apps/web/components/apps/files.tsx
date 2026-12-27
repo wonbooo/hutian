@@ -23,12 +23,13 @@ import { entries, modifyFiles } from "@/lib/client/storage";
 import { formatBytes, installedApps } from "@/lib/market";
 import { type FileAction, fileActions, fileInput } from "@/lib/tools/open-with";
 
-export function Files() {
+export function Files({ searchFor = "" }: { searchFor?: string }) {
   const {
     data: { viewer, apps },
     open,
     confirm,
     notify,
+    requestName,
   } = useDesktop();
   const installed = new Set(installedApps(apps).map((app) => app.id));
   const input = useRef<HTMLInputElement>(null);
@@ -44,7 +45,7 @@ export function Files() {
   const client = useQueryClient();
   const [parent, go] = useState("");
   const [trash, setTrash] = useState(false);
-  const [term, search] = useState("");
+  const [term, search] = useState(searchFor);
   const [order, sort] = useState("name");
   const [selection, pick] = useState<string[]>([]);
   const [clipboard, clip] = useState<{ type: "copy" | "move"; ids: string[] }>();
@@ -88,6 +89,15 @@ export function Files() {
     onError: (err) => notify(message(err), undefined, true),
     onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
+  const siblings = (id?: string) =>
+    all
+      .filter(
+        (row) =>
+          !row.deleted &&
+          row.id !== id &&
+          (row.parent || "") === (id ? all.find((r) => r.id === id)?.parent || "" : parent),
+      )
+      .map((r) => r.file.name);
   function add(files: File[]) {
     if (!trash) change.mutate({ type: "add", files });
   }
@@ -151,8 +161,12 @@ export function Files() {
             variant="outline"
             size="sm"
             onClick={() => {
-              const name = prompt("文件夹名称");
-              if (name) change.mutate({ type: "add", folder: true, files: [new File([], name)] });
+              requestName({
+                title: "文件夹名称",
+                used: siblings(),
+                accept: (name) =>
+                  change.mutate({ type: "add", folder: true, files: [new File([], name)] }),
+              });
             }}
           >
             新建文件夹
@@ -201,8 +215,12 @@ export function Files() {
                     onClick={() => {
                       const row = shown.find((r) => r.id === selection[0]);
                       if (!row) return;
-                      const name = prompt("新名称", row.file.name);
-                      if (name) change.mutate({ type: "rename", id: row.id, name });
+                      requestName({
+                        title: "新名称",
+                        initial: row.file.name,
+                        used: siblings(row.id),
+                        accept: (name) => change.mutate({ type: "rename", id: row.id, name }),
+                      });
                     }}
                   >
                     重命名

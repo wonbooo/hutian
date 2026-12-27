@@ -202,7 +202,7 @@ function ShortcutMenu({
   next?: string;
   move: (id: string, to?: string) => void;
 }) {
-  const { open, change, remove, profile, update } = useDesktop();
+  const { open, change, remove, profile, update, requestName } = useDesktop();
   const { edit, label } = useKeyboard();
   const pinned = app.installed?.pinned;
   return (
@@ -226,11 +226,14 @@ function ShortcutMenu({
         <ContextMenu.Item
           className="menu-item"
           onSelect={() => {
-            const name = window.prompt(
-              "文件夹名称，相同名称自动分组。留空移回桌面。",
-              profile.folders[app.id] || "",
-            );
-            if (name !== null) update({ folders: { ...profile.folders, [app.id]: name.trim() } });
+            requestName({
+              title: "移入文件夹",
+              initial: profile.folders[app.id],
+              max: 24,
+              allowEmpty: true,
+              hint: "相同名称自动分组，留空移回桌面。",
+              accept: (name) => update({ folders: { ...profile.folders, [app.id]: name } }),
+            });
           }}
         >
           <Folder />

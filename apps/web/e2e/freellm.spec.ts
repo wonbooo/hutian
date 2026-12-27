@@ -61,7 +61,11 @@ const server = createServer(async (req, res) => {
     return;
   }
   write("**分段回答**\n");
-  if (prompt.includes("JSON"))
+  if (prompt.includes("hutian-flow")) {
+    write(
+      '\n```hutian-flow\n{"format":"hutian-flow/1","name":"智能整理","steps":["trim","unique"]}\n```\n\n```hutian-flow\n{"format":"hutian-flow/1","name":"无效步骤","steps":["unknown"]}\n```\n',
+    );
+  } else if (prompt.includes("JSON"))
     write(
       '\n```json\n{"result":42}\n```\n\n![样例](https://image.example.invalid/secret)\n<script>throw new Error("外部代码")</script>',
     );
@@ -368,4 +372,45 @@ test("助手快捷键限定前台，保留草稿、重试、复制、保存并�
   expect(requests).toHaveLength(3);
   await btn(chat, "快捷键回答").click();
   await expect(input).toHaveValue("保留这一行草稿");
+});
+
+test("知识库引用只含选中文档，AI 编排必须经过校验、确认和手动运行", async ({ page }) => {
+  await enter(page);
+  const knowledge = win(page, "知识库");
+  const open = async () => {
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("textbox", { name: "搜索应用与服务" });
+    await search.fill("知识库");
+    await search.press("Enter");
+    await expect(knowledge).toBeVisible();
+  };
+  await open();
+  await knowledge.locator("input[type=file]").setInputFiles([
+    { name: "report.md", mimeType: "text/plain", buffer: Buffer.from("本周完成了五项工作") },
+    { name: "personal.txt", mimeType: "text/plain", buffer: Buffer.from("内部资料") },
+  ]);
+  await knowledge.getByLabel(/report.md/).check();
+  await btn(knowledge, "预览带引用的提问").click();
+  await btn(win(page), "放入新对话").click();
+  await expect(editor(page)).toHaveValue(/\[1\] report.md\n本周完成/);
+  await expect(editor(page)).not.toHaveValue(/内部资料/);
+  expect(requests).toHaveLength(0);
+  await open();
+  await knowledge.getByPlaceholder("例如，整理成今日工作报告").fill("清理重复文字");
+  await btn(knowledge, "让 AI 编排工具").click();
+  await btn(win(page), "放入新对话").click();
+  expect(requests).toHaveLength(0);
+  await btn(win(page), "发送").click();
+  await expect(win(page).getByText("计划无效")).toBeVisible();
+  await btn(win(page), "预览工具计划").click();
+  const flow = win(page, "工作流");
+  await expect(flow).toHaveCount(0);
+  await btn(page, "打开工作流").click();
+  await expect(flow.getByLabel("工作流名称")).toHaveValue("智能整理");
+  await expect(flow.getByLabel("工作流结果")).toHaveValue("");
+  await flow.getByLabel("工作流输入").fill(" word\nword ");
+  await btn(flow, "运行工作流").click();
+  await expect(flow.getByLabel("工作流结果")).toHaveValue("word");
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).not.toContain("内部资料");
 });

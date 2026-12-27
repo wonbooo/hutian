@@ -3,9 +3,40 @@ import { z } from "zod";
 import { type DesktopState, isSystemApp } from "@/lib/market";
 import { profileKey } from "@/lib/tools/preferences";
 import { type SavedWindow, savedWindow } from "./layout";
-import { useWindows, type WindowState } from "./windows";
+import { appBase, useWindows, type WindowState } from "./windows";
 
 export const profileSchema = z.object({
+  pinnedTools: z
+    .array(
+      z.enum([
+        "monitor",
+        "clipboard",
+        "studio",
+        "sources",
+        "knowledge",
+        "http",
+        "notebook",
+        "flows",
+      ]),
+    )
+    .max(6)
+    .transform((v) => Array.from(new Set(v)))
+    .default([]),
+  largeWidgets: z
+    .array(z.enum(["agenda", "pad", "recent", "actions", "health", "ask"]))
+    .max(6)
+    .default([]),
+  scenery: z.array(z.string().max(80)).length(3).default(["", "", ""]),
+  interval: z.enum(["off", "hour", "day"]).default("off"),
+  tint: z.enum(["default", "sky", "forest", "sunset"]).default("default"),
+  widgets: z
+    .array(z.enum(["agenda", "pad", "recent", "actions", "health", "ask"]))
+    .max(6)
+    .transform((v) => Array.from(new Set(v)))
+    .default([]),
+  compact: z.boolean().default(false),
+  motion: z.boolean().default(true),
+  glass: z.boolean().default(true),
   theme: z.enum(["light", "dark", "auto"]).default("light"),
   folders: z.record(z.string().regex(/^[\w-]+$/), z.string().trim().max(24)).default({}),
   resume: z.boolean().default(false),
@@ -39,10 +70,10 @@ function restore(data: DesktopState, layout: SavedWindow[], cold = false) {
   const store = useWindows.getState();
   const rows = Array.from(new Map(layout.map((row) => [row.id, row])).values()).filter(
     (w) =>
-      isSystemApp(w.id) ||
+      isSystemApp(appBase(w.id)) ||
       data.apps.some(
         (a) =>
-          a.id === w.id &&
+          a.id === appBase(w.id) &&
           a.installed &&
           !a.installed.removed &&
           (!cold || a.kind === "native" || a.kind === "html"),
@@ -89,6 +120,9 @@ export function useProfile(data: DesktopState, warning: (text: string) => void) 
   }
   useEffect(() => {
     if (!window.matchMedia) return;
+    document.documentElement.classList.toggle("no-motion", !profile.motion);
+    document.documentElement.classList.toggle("compact-desk", profile.compact);
+    document.documentElement.classList.toggle("solid-glass", !profile.glass);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const sync = () =>
       document.documentElement.classList.toggle(
@@ -101,8 +135,9 @@ export function useProfile(data: DesktopState, warning: (text: string) => void) 
       media.removeEventListener("change", sync);
       document.documentElement.classList.remove("dark");
     };
-  }, [profile.theme]);
+  }, [profile.theme, profile.motion, profile.compact, profile.glass]);
   useEffect(() => {
+    if (new URLSearchParams(location.search).has("standalone")) return;
     const pref = readProfile(initial.viewer.id);
     if (pref.resume) restore(initial, pref.layouts[pref.current] ?? [], true);
     return useWindows.subscribe((state, old) => {

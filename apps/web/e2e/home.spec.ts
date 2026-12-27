@@ -208,10 +208,24 @@ test("Node.js 示例能在容器内提供网页，最小化不丢失后端计数
   await frame.getByRole("button").click();
   await expect(frame.locator("output")).toContainText("第 3 枚");
   const shutdown = page.waitForResponse(
-    (r) => r.url().endsWith("/api/runtime") && r.request().postDataJSON().action === "close",
+    (r) => r.url().endsWith("/api/runtime") && r.request().postDataJSON().action === "detach",
   );
   await close(page, "我的邮戳");
   expect((await shutdown).ok()).toBe(true);
+  // 验证容器确实退出，避免仅检查关窗通知就判定回收成功。
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.post("/api/runtime", {
+          headers: { Origin: new URL(page.url()).origin },
+          data: { action: "list" },
+        });
+        expect(response.ok()).toBe(true);
+        return (await response.json()).length;
+      },
+      { timeout: 12000 },
+    )
+    .toBe(0);
 });
 
 test("窄屏可打开坊市、发布入口和添加应用弹窗", async ({ page }) => {

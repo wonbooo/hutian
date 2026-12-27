@@ -1,7 +1,7 @@
 "use client";
 
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   changeDesktop,
   desktopKey,
@@ -17,7 +17,7 @@ import { type CatalogApp, type DesktopState, isSystemApp, systemApps } from "@/l
 import { conversationKey } from "@/lib/tools/preferences";
 import type { DesktopAction, PublishInput } from "@/lib/validation/market";
 import { useProfile } from "./profile";
-import { useWindows } from "./windows";
+import { appBase, useWindows } from "./windows";
 
 export const sessionChannel = "hutian-session-change";
 export async function forgetDesktop(client: QueryClient) {
@@ -32,25 +32,44 @@ export async function forgetDesktop(client: QueryClient) {
     "account",
     "hub",
     "probe",
+    "sharing",
+    "catalog",
+    "developers",
+    "snapshots",
+    "knowledge",
+    "processes",
+    "today",
+    "environment",
   ])
     client.removeQueries({ queryKey: [key] });
   await client.resetQueries({ queryKey: desktopKey });
 }
 
 type Feedback = { text: string; error?: boolean; openId?: string };
+export type NameRequest = {
+  title: string;
+  initial?: string;
+  hint?: string;
+  max?: number;
+  allowEmpty?: boolean;
+  used?: string[];
+  accept: (value: string) => void;
+};
 export type Confirmation = { title: string; body: string; label: string; onAccept: () => void };
 export function useDesktopModel(data: DesktopState) {
   const client = useQueryClient();
+  const viewer = data.viewer.id;
   const [feedback, setFeedback] = useState<Feedback>();
+  const [nameRequest, requestName] = useState<NameRequest>();
+
   const [confirmation, confirm] = useState<Confirmation>();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const processing = useRef(false);
   const { open, close } = useWindows.getState();
-  const viewer = data.viewer.id;
+
   const dirty = useRef(new Set<string>());
   const [history, log] = useState<(Feedback & { time: number; key: string })[]>([]);
   const [unread, mark] = useState(false);
-  const preferences = useProfile(data, (text) => notify(text, undefined, true));
   function hasDraft(id: string) {
     // 文档窗口在卸载时提交末次输入，失败的原文保留在独立的文档缓存。
     if (id === "freellm")
@@ -78,9 +97,10 @@ export function useDesktopModel(data: DesktopState) {
       close(id);
       after?.();
     };
-    const name = isSystemApp(id)
-      ? systemApps[id].name
-      : data.apps.find((app) => app.id === id)?.name;
+    const base = appBase(id);
+    const name = isSystemApp(base)
+      ? systemApps[base].name
+      : data.apps.find((app) => app.id === base)?.name;
     if (!hasDraft(id) && !keyboard) return finish();
     confirm({
       title: `关闭「${name ?? "当前窗口"}」？`,
@@ -89,7 +109,7 @@ export function useDesktopModel(data: DesktopState) {
       onAccept: finish,
     });
   }
-  function notify(text: string, openId?: string, error = false) {
+  const notify = useCallback((text: string, openId?: string, error = false) => {
     clearTimeout(timer.current);
     setFeedback({ text, openId, error });
     const time = Date.now();
@@ -97,8 +117,27 @@ export function useDesktopModel(data: DesktopState) {
     log((old) => [{ text, openId, error, time, key }, ...old].slice(0, 60));
     mark(true);
     timer.current = setTimeout(() => setFeedback(undefined), 4200);
-  }
-
+  }, []);
+  useEffect(() => {
+    if (sessionStorage.getItem("hutian-migration-warning") === viewer) {
+      sessionStorage.removeItem("hutian-migration-warning");
+      queueMicrotask(() => notify("访客数据未迁移完成，请到同步与备份重试", "settings", true));
+    }
+  }, [viewer, notify]);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has("standalone")) return;
+    const run = () =>
+      void import("@/lib/client/snapshots")
+        .then((s) => s.schedule(viewer))
+        .catch(() => notify("创建定时快照失败，请检查本机空间", "settings", true));
+    const start = setTimeout(run, 5000);
+    const timer = setInterval(run, 1800000);
+    return () => {
+      clearTimeout(start);
+      clearInterval(timer);
+    };
+  }, [viewer, notify]);
+  const preferences = useProfile(data, (text) => notify(text, undefined, true));
   const mutation = useMutation({
     mutationFn: async (input: DesktopAction | PublishInput) => {
       await client.cancelQueries({ queryKey: desktopKey });
@@ -117,6 +156,11 @@ export function useDesktopModel(data: DesktopState) {
       }
       if (app && input.action === "install") {
         if (dirty.current.has(app.id)) throw new Error("请先保存并关闭应用");
+        if (app.installed && app.installed.version !== input.version) {
+          const { captureSnapshot, policyKey } = await import("@/lib/client/snapshots");
+          if (["daily", "weekly"].includes(localStorage.getItem(policyKey(viewer)) ?? ""))
+            await captureSnapshot(viewer, `升级前 · ${app.name}`);
+        }
         if (input.rollback) {
           const { versions } = await hub<AppInfo>(viewer, { action: "detail", id: app.id });
           const target = versions.find(
@@ -142,6 +186,7 @@ export function useDesktopModel(data: DesktopState) {
         if (input.action === "purge") {
           try {
             clearApp(viewer, app.id);
+            localStorage.removeItem(`hutian:draft:${viewer}:${app.id}`);
           } catch {
             notify("本机应用数据未能清除", undefined, true);
           }
@@ -189,6 +234,14 @@ export function useDesktopModel(data: DesktopState) {
   }
 
   async function install(app: CatalogApp) {
+    if (!data.apps.some((a) => a.id === app.id)) {
+      try {
+        await getPackage(viewer, app.id, app.latest);
+      } catch (error) {
+        notify(message(error), undefined, true);
+        return false;
+      }
+    }
     const updating = app.installed && !app.installed.removed;
     return change(
       { action: "install", id: app.id, version: app.latest.version, digest: app.latest.digest },
@@ -217,18 +270,20 @@ export function useDesktopModel(data: DesktopState) {
           onAccept: () => {
             dirty.current.delete(id);
             open(id, intent);
-            if (intent.html || intent.text) dirty.current.add(id);
+            if (intent.html || intent.text || intent.bundle) dirty.current.add(id);
           },
         });
         return;
       }
       open(id, intent);
-      if (intent?.html || intent?.text) dirty.current.add(id);
+      if (intent?.html || intent?.text || intent?.bundle) dirty.current.add(id);
     },
     change,
     install,
     remove,
     notify,
+    nameRequest,
+    requestName,
     feedback,
     ...preferences,
     history,

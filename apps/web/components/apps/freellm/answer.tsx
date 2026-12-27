@@ -62,6 +62,34 @@ export function ViewInTools({ text, language = "markdown" }: { text: string; lan
     </Button>
   );
 }
+
+import { flowSchema, operators } from "@/lib/flows";
+
+function ToolProposal({ text }: { text: string }) {
+  const { open, confirm } = useDesktop();
+  let flow: import("@/lib/flows").Flow;
+  try {
+    flow = flowSchema.parse(JSON.parse(text));
+  } catch {
+    return <span>计划无效</span>;
+  }
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() =>
+        confirm({
+          title: "检查 AI 工具计划",
+          body: `${flow.steps.map((step) => operators[step]).join(" → ")}。打开后选择输入并手动运行。`,
+          label: "打开工作流",
+          onAccept: () => open("flows", { flow }),
+        })
+      }
+    >
+      预览工具计划
+    </Button>
+  );
+}
 export const Answer = memo(function Answer({ text }: { text: string }) {
   const { open } = useDesktop();
   return (
@@ -91,6 +119,7 @@ export const Answer = memo(function Answer({ text }: { text: string }) {
                 <div className="flex items-center gap-1 border-b border-slate-200 px-3 py-1 text-xs text-hint">
                   <CodeXml className="mr-1 size-4" />
                   <span className="mr-auto truncate">{language || "代码"}</span>
+                  {language === "hutian-flow" && <ToolProposal text={text} />}
                   {language === "html" && (
                     <Button
                       size="sm"

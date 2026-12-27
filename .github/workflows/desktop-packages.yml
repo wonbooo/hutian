@@ -71,6 +71,17 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @hutian/desktop typecheck
           pnpm --filter @hutian/desktop test
+      - name: Check workspace and browser workflows
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        run: |
+          export DATABASE_URL=pglite://memory BETTER_AUTH_URL=http://localhost:3000
+          export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          pnpm lint
+          pnpm --filter @hutian/web typecheck
+          pnpm --filter @hutian/web test
+          pnpm --filter @hutian/web exec playwright install --with-deps chromium --only-shell
+          pnpm build:web
+          HUTIAN_E2E_PRODUCTION=1 pnpm e2e
       - name: Build desktop packages
         if: (matrix.platform != 'mac' || !inputs.sign_mac) && (matrix.platform != 'win' || !inputs.sign_win)
         run: pnpm dist:desktop "--$TARGET_ARCH"
@@ -153,6 +164,19 @@ jobs:
           lipo "$app/Contents/MacOS/壶天" -verify_arch "$expected"
           codesign --verify --deep --strict --verbose=2 "$app"
           if [[ "$CHECK_NOTARIZATION" == "true" ]]; then xcrun stapler validate "$app"; fi
+      - name: Launch packaged app twice and exercise native dialogs
+        if: matrix.platform != 'mac' || matrix.arch == 'x64' || !inputs.mac_arm64_on_intel
+        run: |
+          case "${{ matrix.platform }}" in
+            win) pnpm smoke:desktop apps/desktop/dist/win*-unpacked/壶天.exe ;;
+            mac) pnpm smoke:desktop "$RUNNER_TEMP/unpacked/壶天.app/Contents/MacOS/壶天" ;;
+            linux)
+              sudo apt-get update
+              sudo apt-get install -y xvfb openbox libgtk-3-0t64 libnss3 libasound2t64
+              sudo apt-get install -y ./apps/desktop/dist/*.deb
+              xvfb-run -a -s "-screen 0 1440x900x24" bash -ec 'openbox & pnpm smoke:desktop "/opt/壶天/hutian"'
+              ;;
+          esac
       - name: Upload packages and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

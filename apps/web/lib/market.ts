@@ -19,7 +19,17 @@ export const kinds = {
   service: "在线服务",
   node: "Node.js",
 };
+export const utilities = {
+  monitor: { name: "任务管理器", description: "任务视图 服务日志 窗口分屏 后台 资源监控" },
+  clipboard: { name: "剪贴板", description: "历史记录 收藏 快速复制" },
+  studio: { name: "开发者中心", description: "应用模板 代码编辑 实时预览 控制台 SDK" },
+  sources: { name: "应用源", description: "官方 社区 企业 应用订阅 签名认证" },
+  knowledge: { name: "知识库", description: "本机文档检索 AI 工具调用" },
+  http: { name: "接口调试", description: "HTTP 请求集合 响应 网络" },
+  notebook: { name: "Markdown 编辑器", description: "文档 草稿 预览 导出" },
+};
 export const systemApps = {
+  ...utilities,
   market: { name: "坊市", description: "发现、安装与更新应用" },
   launchpad: { name: "星图", description: "浏览所有应用" },
   publish: { name: "发布中心", description: "注册服务与上架软件" },

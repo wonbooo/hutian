@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import metadata from "../package.json" with { type: "json" };
@@ -27,11 +28,14 @@ const mac =
 
 const start =
   "首次启动选择「在这台电脑上使用」即可进入本机桌面，或测试并连接团队服务器。可在托盘菜单切换工作空间和检查更新。";
+const guide = existsSync(new URL(`../../../docs/${metadata.version}.md`, import.meta.url))
+  ? `[查看 ${tag} 新功能与升级指南](${base}/blob/${tag}/docs/${metadata.version}.md)\n\n`
+  : "";
 const notes = `壶天桌面支持从坊市安装应用、注册 Web 服务和运行 Node.js 软件，内置开发工具箱、效率工具箱、FreeLLM 助手与可自定义的快捷键。
 
 本机模式内置 Web 服务与数据库。FreeLLM 网关和 Podman 容器需要单独配置。
 
-## 选择安装包
+${guide}## 选择安装包
 
 | 平台 | x64 / Intel | ARM64 / Apple Silicon |
 | --- | --- | --- |

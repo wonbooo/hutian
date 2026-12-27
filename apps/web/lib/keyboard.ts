@@ -5,6 +5,7 @@ const desktop = [
   ["search", "桌面搜索", "Mod+KeyK", "搜索应用、工具和服务"],
   ["help", "快捷键设置", "Mod+Slash", "查找、修改或停用快捷键"],
   ["reveal", "显示桌面 / 恢复窗口", "Alt+Shift+KeyD", "保留原来已最小化的窗口"],
+  ["reopen", "重新打开已关闭的窗口", "Alt+Shift+KeyY", "恢复最近关闭的应用，不带入临时输入"],
   ["add", "添加应用", null, "安装软件、注册服务或上传应用"],
 ] as const;
 
@@ -36,6 +37,7 @@ const appDefaults = new Map([
   ["settings", "Alt+Shift+KeyS"],
   ["launchpad", "Alt+Shift+KeyL"],
   ["market", "Alt+Shift+KeyB"],
+  ["monitor", "Alt+Shift+KeyM"],
   ["freellm", "Alt+Shift+KeyA"],
   ["devtoys", "Alt+Shift+KeyV"],
   ["powertoys", "Alt+Shift+KeyE"],

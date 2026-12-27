@@ -59,7 +59,7 @@ export function containerArgs(image: string, name: string) {
 }
 
 type Reply = { resolve: (response: NodeResponse) => void; reject: (error: Error) => void };
-type Program = { source: string; format: "cjs" | "mjs" };
+type Program = { initial?: string; source: string; format: "cjs" | "mjs" };
 
 class NodeWindow {
   private child: ChildProcessWithoutNullStreams;
@@ -67,10 +67,24 @@ class NodeWindow {
   private pending?: Reply;
   private timer?: NodeJS.Timeout;
   private closed = false;
+  readonly logs: string[] = [];
+  private background = false;
+  setBackground(enabled: boolean) {
+    this.background = enabled;
+    if (!this.pending) this.idle();
+  }
+  private idle() {
+    clearTimeout(this.timer);
+    if (!this.background) {
+      this.timer = setTimeout(() => this.close("应用已休眠"), 5 * 60000);
+      this.timer.unref();
+    }
+  }
   private output = "";
   constructor(
     private readonly onExit: () => void,
     image: string,
+    private saveRecord: (value: string) => Promise<void>,
   ) {
     this.child = spawn("podman", containerArgs(image, this.name), {
       windowsHide: true,
@@ -79,7 +93,11 @@ class NodeWindow {
     this.child.on("error", () => this.close("Node 运行环境启动失败"));
     this.child.once("close", () => this.close("应用已退出，请检查入口是否在 3000 端口提供网页"));
     this.child.stdin.on("error", () => this.close("应用连接已中断"));
-    this.child.stderr.resume();
+    this.child.stderr.setEncoding("utf8");
+    this.child.stderr.on("data", (line: string) => {
+      this.logs.push(line.slice(0, 1000));
+      if (this.logs.length > 30) this.logs.shift();
+    });
     this.child.stdout.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => this.consume(chunk));
   }
@@ -96,11 +114,17 @@ class NodeWindow {
     try {
       if (!line.startsWith("@hutian ")) throw new Error();
       const reply = nodeResponse.parse(JSON.parse(line.slice(8)));
-      this.pending.resolve(reply);
-      this.pending = undefined;
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.close("应用已休眠"), 5 * 60_000);
-      this.timer.unref();
+      const current = this.pending;
+      const { record, ...response } = reply;
+      const resolve = () => {
+        if (this.pending !== current) return;
+        this.pending = undefined;
+        this.idle();
+        current.resolve(response);
+      };
+      if (record === undefined) resolve();
+      else
+        void this.saveRecord(record).then(resolve, () => this.close("持久化冲突，请重新打开应用"));
     } catch {
       this.close("应用返回了无效响应");
     }
@@ -140,7 +164,11 @@ class NodeWindow {
   }
 }
 
-export async function openNode(target: RuntimeTarget, getProgram: () => Promise<Program>) {
+export async function openNode(
+  target: RuntimeTarget,
+  getProgram: () => Promise<Program>,
+  saveRecord: (value: string) => Promise<void> = async () => {},
+) {
   const image = env.HUTIAN_NODE_IMAGE;
   if (!image) throw new AppError("管理员未启用 Node.js", 403);
   const slot = runtime.reserve(target);
@@ -148,7 +176,7 @@ export async function openNode(target: RuntimeTarget, getProgram: () => Promise<
     const program = await getProgram();
     // 连接可能在两次启动之间改变，不能长期缓存上一次检查结果。
     await checkEngine();
-    const window = slot.start((onExit) => new NodeWindow(onExit, image));
+    const window = slot.start((onExit) => new NodeWindow(onExit, image, saveRecord));
     const page = await window.call(
       { path: "/", method: "GET", body: "", contentType: "text/plain" },
       program,

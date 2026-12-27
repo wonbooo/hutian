@@ -30,7 +30,7 @@ import {
 
 import { shortcutKey } from "@/lib/tools/preferences";
 import { useDesktop } from "./state";
-import { foreground, useWindows } from "./windows";
+import { appBase, foreground, useWindows } from "./windows";
 
 type Handlers = Partial<Record<LocalAction, (triggeredAt: number) => void>> & {
   escape?: () => void;
@@ -181,6 +181,21 @@ function useBindings(show: (popup: Popup) => void) {
         open("settings", { section: "shortcuts" });
         focusForeground();
         return;
+      case "reopen": {
+        const last = store.recent.find(
+          (candidate) =>
+            !store.windows.some((w) => w.id === candidate) &&
+            commands.some((c) => c.launch?.id === appBase(candidate)),
+        );
+        if (!last) {
+          notify("没有可以恢复的窗口");
+          return;
+        }
+        useWindows.setState({ recent: store.recent.filter((c) => c !== last) });
+        open(last);
+        focusForeground();
+        return;
+      }
       case "reveal":
         store.reveal();
         focusForeground();

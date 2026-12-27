@@ -124,3 +124,61 @@ test("没有运行权限的桌面仍可查看 Node 包并获得配置提示", as
   });
   expect(blocked.status()).toBe(403);
 });
+test("后台服务可重新连接，手动停止后只恢复已保存数据", async ({ page }) => {
+  test.skip(process.env.HUTIAN_E2E_NODE !== "1", "需要非特权 Podman");
+  test.setTimeout(70000);
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "桌面应用" })).toBeVisible({ timeout: 20000 });
+  const headers = { Origin: new URL(page.url()).origin };
+  const post = (path: string, data: unknown) =>
+    page.request.post(`/api/${path}`, { headers, data });
+  const created = await post("market", {
+    kind: "node",
+    name: "后台恢复",
+    version: "1.0.0",
+    description: "验证受管存储",
+    isPublic: false,
+    category: "开发",
+    icon: "terminal",
+    url: "",
+    filename: "service.cjs",
+    content: `let memory=0
+ require("node:http").createServer((req,res)=>{
+ const data=Number(hutian.getData()||0)+1
+ hutian.setData(String(data))
+ console.log("saved",data)
+ res.writeHead(200,{"content-type":"text/html"}).end(data+"-"+(++memory))
+ }).listen(3000)`,
+  });
+  expect(created.status()).toBe(201);
+  const { id, desktop }: { id: string; desktop: DesktopState } = await created.json();
+  const installed = await post("desktop", {
+    userId: desktop.viewer.id,
+    revision: desktop.revision,
+    command: {
+      action: "install",
+      id,
+      version: "1.0.0",
+      digest: desktop.apps.find((a) => a.id === id)?.latest.digest,
+    },
+  });
+  expect(installed.ok()).toBe(true);
+  let session = randomUUID();
+  const run = (action: string) => post("runtime", { id, version: "1.0.0", session, action });
+  try {
+    expect((await (await run("open")).json()).body).toBe("1-1");
+    expect((await (await run("background")).json()).enabled).toBe(true);
+    await run("detach");
+    session = randomUUID();
+    expect((await (await run("open")).json()).body).toBe("2-2");
+    const list = await (await run("list")).json();
+    expect(list[0].background).toBe(true);
+    expect(list[0].logs.join("")).toContain("saved");
+    await run("close");
+    await expect.poll(async () => (await (await run("list")).json()).length).toBe(0);
+    session = randomUUID();
+    expect((await (await run("open")).json()).body).toBe("3-1");
+  } finally {
+    await run("close");
+  }
+});

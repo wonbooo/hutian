@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   Box,
   Check,
@@ -12,13 +13,16 @@ import {
 import { Dialog } from "radix-ui";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { entries } from "@/lib/client/storage";
+import { evaluateExpression, registeredCommands } from "@/lib/commands";
+import { library } from "@/lib/flows";
 import { installedApps, isSystemApp, kinds, matches, systemApps } from "@/lib/market";
 import { searchMatch } from "@/lib/search";
 import { bySuite, searchTools, suites } from "@/lib/tools/catalog";
 import { cn } from "@/lib/utils";
 import { AppGlyph } from "./icon";
 import { focusForeground, overlayOpen, useKeyboard } from "./keyboard";
-import { useDesktop } from "./state";
+import { type NameRequest, useDesktop } from "./state";
 
 export function Modal({
   title,
@@ -158,7 +162,7 @@ export function AddModal({ close }: { close: () => void }) {
 }
 
 export function SearchModal({ close }: { close: () => void }) {
-  const { data, open } = useDesktop();
+  const { data, open, update, notify } = useDesktop();
   const { label } = useKeyboard();
   const [term, setTerm] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -202,7 +206,7 @@ export function SearchModal({ close }: { close: () => void }) {
           : [];
       })
     : [];
-  type Row = (typeof results)[number] & { target?: string; section?: string };
+  type Row = (typeof results)[number] & { target?: string; section?: string; execute?: () => void };
   const priority = (r: Row) =>
     r.name.toLowerCase() === keywords ? 0 : r.name.toLowerCase().startsWith(keywords) ? 1 : 2;
   const rows: Row[] = [...tools, ...system, ...results];
@@ -219,10 +223,86 @@ export function SearchModal({ close }: { close: () => void }) {
     });
   }
   rows.sort((a, b) => priority(a) - priority(b));
+  const files = useQuery({
+    queryKey: ["files", data.viewer.id, "entries"],
+    networkMode: "always",
+    queryFn: () => entries(data.viewer.id),
+    enabled: !!keywords && local.some((a) => a.id === "files"),
+  });
+  const actions: Row[] = [];
+  function add(name: string, detail: string, icon: Row["icon"], execute: () => void) {
+    actions.push({
+      name,
+      detail,
+      icon,
+      id: `command/${actions.length}`,
+      installed: true,
+      shortcut: "",
+      execute,
+    });
+  }
+  const raw = term.trim();
+  const arg = raw.replace(/^\S+\s+/, "");
+  const calc = evaluateExpression(raw);
+  const stamp = raw.match(/^时间戳\s+(\d{10}|\d{13})$/)?.[1];
+  const result =
+    calc ??
+    (stamp
+      ? new Date(Number(stamp) * (stamp.length === 10 ? 1000 : 1)).toLocaleString()
+      : undefined);
+  if (result)
+    add(
+      result,
+      "复制结果",
+      "calculator",
+      () =>
+        void navigator.clipboard
+          .writeText(result)
+          .then(() => notify("已复制"))
+          .catch(() => notify(result)),
+    );
+  if (/^ai\s+./i.test(raw) && local.some((a) => a.id === "freellm"))
+    add("询问 FreeLLM", "预览草稿", "freellm", () =>
+      open("freellm", { assistantDraft: { source: "命令中心", question: arg.slice(0, 3000) } }),
+    );
+  if (/^json\s+(?:[{["\d-]|true$|false$|null$)/i.test(raw) && local.some((a) => a.id === "devtoys"))
+    add("格式化输入", "开发工具箱", "devtoys", () =>
+      open("devtoys", {
+        section: "json",
+        localInput: { file: new File([arg], "command.json"), text: arg },
+      }),
+    );
+  if (/^安装\s+/.test(raw))
+    add(`搜索 ${arg}`, "坊市", "market", () => open("market", { search: arg }));
+  if (/^笔记\s+/.test(raw))
+    add(`搜索笔记 ${arg}`, "知识库", "knowledge", () => open("knowledge", { search: arg }));
+  if (/^设置 (深色|浅色|跟随系统)$/.test(raw))
+    add(`切换为${arg}`, "外观", "settings", () =>
+      update({ theme: arg === "深色" ? "dark" : arg === "浅色" ? "light" : "auto" }),
+    );
+  if (keywords) {
+    for (const f of library(data.viewer.id).filter((f) =>
+      f.name.includes(raw.replace(/^运行\s+/, "")),
+    ))
+      add(f.name, "打开工作流", "flows", () => open("flows", { section: f.name }));
+    for (const c of registeredCommands(data).filter((c) => c.label.includes(raw)))
+      add(c.label, `指令 · ${c.app}`, "bolt", () => open(c.id, { command: c.label }));
+    const fileTerm = raw.replace(/^文件\s+/, "").toLowerCase();
+    for (const row of files.data
+      ?.filter((f) => !f.deleted && f.file.name.toLowerCase().includes(fileTerm))
+      .slice(0, 12) ?? [])
+      add(row.file.name, "收纳", "files", () => open("files", { search: row.file.name }));
+  }
+  if (actions.length) {
+    if ((raw !== arg || calc) && !rows.some((r) => r.name.toLowerCase() === keywords))
+      rows.unshift(...actions);
+    else rows.push(...actions);
+  }
   function choose(index: number) {
     const row = rows[index];
     close();
     if (!row) open("market", { section: "discover", search: term });
+    else if (row.execute) row.execute();
     else if (row.target) open(row.target, { section: row.section });
     else if (row.installed) open(row.id);
     else open("market", { detail: row.id });
@@ -241,7 +321,7 @@ export function SearchModal({ close }: { close: () => void }) {
             setTerm(e.target.value);
             setCursor(0);
           }}
-          placeholder="搜索应用、工具和服务"
+          placeholder="应用、文件、工作流，试试 12*30 或 ai 提问"
           onKeyDown={(e) => {
             if (
               e.nativeEvent.isComposing ||
@@ -313,8 +393,53 @@ export function SearchModal({ close }: { close: () => void }) {
   );
 }
 
+function NameDialog({ request, close }: { request: NameRequest; close: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [value, set] = useState(request.initial ?? "");
+  const clean = value.trim();
+  const problem =
+    !clean && !request.allowEmpty
+      ? "请输入名称"
+      : clean === "." || clean === ".." || /[\\/\0]/.test(clean)
+        ? "名称中不能包含路径"
+        : request.used?.some((v) => v.toLowerCase() === clean.toLowerCase())
+          ? "这个名称已存在"
+          : "";
+  return (
+    <Modal title={request.title} close={close} initialFocus={input}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!problem) {
+            close();
+            request.accept(clean);
+          }
+        }}
+      >
+        <input
+          ref={input}
+          onFocus={(e) => e.target.select()}
+          aria-label={request.title}
+          className="entry-field"
+          maxLength={request.max ?? 255}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+        />
+        <p className="mt-2 text-sm text-hint">{problem || request.hint}</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={close}>
+            取消
+          </Button>
+          <Button type="submit" disabled={!!problem}>
+            确定
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 export function Feedback() {
-  const { feedback, confirmation, confirm, open } = useDesktop();
+  const { nameRequest, requestName, feedback, confirmation, confirm, open } = useDesktop();
   return (
     <>
       {feedback && (
@@ -341,6 +466,7 @@ export function Feedback() {
           )}
         </div>
       )}
+      {nameRequest && <NameDialog request={nameRequest} close={() => requestName(undefined)} />}
       {confirmation && (
         <Modal title={confirmation.title} close={() => confirm(undefined)}>
           <p className="text-sm leading-6 text-hint">{confirmation.body}</p>

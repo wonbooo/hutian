@@ -158,9 +158,9 @@ export default function Toolbox({
   }, [active, dev, current, smart]);
   useEffect(() => {
     // 首次快捷键启动时，外层窗口可能先于按需加载的工具箱获得焦点。
-    if (active && document.activeElement?.getAttribute("data-window-id") === suite)
+    if (active && document.activeElement?.getAttribute("data-window-id") === item.id)
       focusForeground();
-  }, [active, suite]);
+  }, [active, item.id]);
   const lastIntent = useRef(item.revision);
   useEffect(() => {
     if (lastIntent.current !== item.revision) main.current?.scrollTo({ top: 0 });
@@ -177,7 +177,7 @@ export default function Toolbox({
           ...prev.filter((p) => p.id !== id),
           { id: id ?? "text", initial, version: (prev.find((p) => p.id === id)?.version ?? 0) + 1 },
         ]);
-      open(suite, { section: id ?? "home" });
+      open(item.id, { section: id ?? "home" });
       search("");
       setSmart(false);
       setPaste("");
@@ -201,16 +201,16 @@ export default function Toolbox({
       notify("浏览器未允许本地存储，收藏只保留到关闭窗口。");
     }
   }
-  useAppKeys(suite, {
+  useAppKeys(item.id, {
     "tools.search": () => {
       if (desktopSearch.current?.getClientRects().length) desktopSearch.current.select();
       else {
-        if (current) open(suite, { section: "home" });
+        if (current) open(item.id, { section: "home" });
         requestAnimationFrame(() => mobileSearch.current?.select());
       }
     },
     "tools.home": () => {
-      if (current) open(suite, { section: "home" });
+      if (current) open(item.id, { section: "home" });
       search("");
     },
     "tools.star": toggle,
@@ -523,7 +523,11 @@ export default function Toolbox({
                 <p className="min-w-0 flex-1 basis-60 wrap-anywhere">
                   用「{incoming.file.name}」替换当前输入？收纳中的原文件会保留。
                 </p>
-                <Button variant="outline" size="sm" onClick={() => open(suite, { section: p.id })}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => open(item.id, { section: p.id })}
+                >
                   保留草稿
                 </Button>
                 <Button

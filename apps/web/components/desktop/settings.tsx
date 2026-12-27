@@ -17,16 +17,18 @@ import type { z } from "zod";
 import { Admin } from "@/components/market/community";
 import { Button } from "@/components/ui/button";
 import { api, hub, message, ServiceError } from "@/lib/client/api";
-import { transferFiles } from "@/lib/client/storage";
+import { migrate } from "@/lib/client/recovery";
 import type { Diagnostic } from "@/lib/hub";
 import { type Wallpaper, wallpapers } from "@/lib/market";
-import { transferToolPreferences } from "@/lib/tools/preferences";
 import { cn } from "@/lib/utils";
 import { loginSchema } from "@/lib/validation/market";
+import { Appearance } from "./appearance";
+import { Environment } from "./environment";
 import { useKeyboard } from "./keyboard";
 import { Manage } from "./manage";
 import { ShortcutPanel } from "./shortcut-panel";
 import { forgetDesktop, sessionChannel, useDesktop } from "./state";
+import { widgetNames } from "./widgets";
 
 const names: Record<Wallpaper, string> = { moon: "月照平湖", dawn: "晴空纸鸢", ink: "夜泊" };
 const sections = [
@@ -38,7 +40,7 @@ const sections = [
 ];
 
 export function Settings({ initial }: { initial?: string }) {
-  const { data, busy, change, profile, update } = useDesktop();
+  const { data, busy, change, profile, update, requestName } = useDesktop();
   const { label } = useKeyboard();
   const [section, setSection] = useState(initial ?? "appearance");
   return (
@@ -104,9 +106,14 @@ export function Settings({ initial }: { initial?: string }) {
                   variant="outline"
                   title="重命名桌面"
                   onClick={() => {
-                    const next = prompt("桌面名称", name);
-                    if (next)
-                      update({ names: profile.names.map((old, j) => (j === i ? next : old)) });
+                    requestName({
+                      title: "桌面名称",
+                      max: 20,
+                      initial: name,
+                      used: profile.names.filter((_, j) => j !== i),
+                      accept: (next) =>
+                        update({ names: profile.names.map((old, j) => (i === j ? next : old)) }),
+                    });
                   }}
                 >
                   <span className="truncate">{name} · 改名</span>
@@ -121,6 +128,58 @@ export function Settings({ initial }: { initial?: string }) {
               />
               启动时恢复窗口布局（在线服务与容器除外）
             </label>
+            <h3 className="my-3 font-semibold">桌面组件</h3>
+            <div className="mb-4 grid grid-cols-2 gap-2 @lg:grid-cols-3">
+              {profile.widgets
+                .concat(
+                  (Object.keys(widgetNames) as (keyof typeof widgetNames)[]).filter(
+                    (k) => !profile.widgets.includes(k),
+                  ),
+                )
+                .map((k) => (
+                  <label key={k} className="rounded-xl border p-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={profile.widgets.includes(k)}
+                      onChange={(e) =>
+                        update({
+                          widgets: e.target.checked
+                            ? [...profile.widgets, k]
+                            : profile.widgets.filter((id) => id !== k),
+                        })
+                      }
+                    />{" "}
+                    {widgetNames[k]}
+                  </label>
+                ))}
+            </div>
+            <div className="mb-5 flex flex-wrap gap-3 text-sm">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={profile.compact}
+                  onChange={(e) => update({ compact: e.target.checked })}
+                />{" "}
+                紧凑图标
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={profile.motion}
+                  onChange={(e) => update({ motion: e.target.checked })}
+                />{" "}
+                过渡动画
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={profile.glass}
+                  onChange={(e) => update({ glass: e.target.checked })}
+                />{" "}
+                毛玻璃
+              </label>
+            </div>
+            <Appearance />
             <h3 className="mb-4 font-semibold">选择壁纸</h3>
             <div className="grid grid-cols-2 gap-4 @md:grid-cols-3">
               {wallpapers.map((wall) => (
@@ -129,7 +188,14 @@ export function Settings({ initial }: { initial?: string }) {
                   type="button"
                   key={wall}
                   aria-pressed={data.wallpaper === wall}
-                  onClick={() => void change({ action: "wallpaper", wallpaper: wall })}
+                  onClick={() => {
+                    update({
+                      tint: "default",
+                      interval: "off",
+                      scenery: profile.scenery.map((v, i) => (i === profile.current ? "" : v)),
+                    });
+                    void change({ action: "wallpaper", wallpaper: wall });
+                  }}
                 >
                   <span
                     className={cn(
@@ -225,6 +291,7 @@ function Runtime() {
           {probe.isFetching ? "检测中…" : "重新检测"}
         </Button>
       </div>
+      <Environment />
       <p>
         桌面客户端可通过系统托盘启用全局快捷键。Ctrl / ⌘ + Alt + 空格打开搜索，A 呼出助手，N
         打开札记。
@@ -269,8 +336,9 @@ function Account() {
           input.mode === "sign-up" ? { email, password, name } : { email, password },
         );
         if (input.mode === "sign-up") {
-          transferToolPreferences(viewer.id, result.user.id);
-          await transferFiles(viewer.id, result.user.id).catch(() => undefined);
+          await migrate(viewer.id, result.user.id).catch(() => {
+            sessionStorage.setItem("hutian-migration-warning", result.user.id);
+          });
         }
       }
     },

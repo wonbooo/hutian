@@ -18,7 +18,15 @@ import {
 } from "@/lib/flows";
 import { flowKey } from "@/lib/tools/preferences";
 
-export default function Flows({ text }: { text?: string }) {
+export default function Flows({
+  proposal,
+  selected,
+  text,
+}: {
+  proposal?: Flow;
+  selected?: string;
+  text?: string;
+}) {
   const {
     data: { viewer, apps },
     notify,
@@ -28,11 +36,14 @@ export default function Flows({ text }: { text?: string }) {
   } = useDesktop();
   const client = useQueryClient();
   const [items, list] = useState(() => library(viewer.id));
-  const [flow, edit] = useState<Flow>({
-    format: "hutian-flow/1",
-    name: "清理重复行",
-    steps: ["trim", "lines", "unique"],
-  });
+  const [flow, edit] = useState<Flow>(
+    proposal ??
+      items.find((f) => f.name === selected) ?? {
+        format: "hutian-flow/1",
+        name: "清理重复行",
+        steps: ["trim", "lines", "unique"],
+      },
+  );
   const [input, write] = useState(text ?? "");
   const [output, show] = useState("");
   const [error, fail] = useState("");

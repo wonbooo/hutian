@@ -195,3 +195,48 @@ export const reviews = pgTable(
     index("review_app").on(table.appId),
   ],
 );
+export const sharedFiles = pgTable(
+  "workspace_file",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    fileId: text("file_id").notNull(),
+    name: text("name").notNull(),
+    folder: text("folder").notNull(),
+    digest: text("digest").notNull(),
+    size: integer("size").notNull(),
+    content: text("content").notNull(),
+    type: text("type").notNull(),
+    revision: integer("revision").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.fileId] })],
+);
+export const developerKeys = pgTable("developer_key", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  publicKey: text("public_key").notNull(),
+  verified: boolean("verified").notNull().default(false),
+  updatedAt: updatedAt(),
+});
+export const appRecords = pgTable(
+  "app_record",
+  {
+    userId: text("user_id").notNull(),
+    appId: text("app_id").notNull(),
+    data: text("data").notNull(),
+    revision: integer("revision").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.appId] }),
+    foreignKey({
+      columns: [t.userId, t.appId],
+      foreignColumns: [installations.userId, installations.appId],
+    })
+      .onUpdate("cascade")
+      .onDelete("cascade"),
+  ],
+);

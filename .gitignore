@@ -74,3 +74,6 @@ pnpm-debug.log*
 .Trashes
 Thumbs.db
 Desktop.ini
+*.pem
+*.key
+*.p8

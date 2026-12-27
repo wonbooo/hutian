@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, Trash2 } from "lucide-react";
+import { Pin, Search, Trash2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Calculator } from "@/components/apps/calculator";
@@ -10,13 +10,22 @@ import { Focus } from "@/components/apps/focus";
 import { Market } from "@/components/market/market";
 import { Publisher } from "@/components/market/publish";
 import { Button } from "@/components/ui/button";
-import { type CatalogApp, canUpdate, installedApps, matches } from "@/lib/market";
+import {
+  type CatalogApp,
+  canUpdate,
+  installedApps,
+  matches,
+  systemApps,
+  utilities,
+} from "@/lib/market";
+import { searchMatch } from "@/lib/search";
 import { AppGlyph } from "./icon";
 import { SandboxedApp } from "./runtime";
 import { Settings } from "./settings";
 import { useDesktop } from "./state";
-import type { WindowState } from "./windows";
+import { appBase, type WindowState } from "./windows";
 
+const Utility = dynamic(() => import("@/components/apps/utilities"), { ssr: false });
 const Flows = dynamic(() => import("@/components/apps/flows"), { ssr: false });
 const FreeLlm = dynamic(() => import("@/components/apps/freellm/panel"), {
   ssr: false,
@@ -44,16 +53,27 @@ export function WindowContent({
   app?: CatalogApp;
   active: boolean;
 }) {
-  switch (item.id) {
+  const base = appBase(item.id);
+  switch (base) {
+    case "monitor":
+    case "clipboard":
+    case "knowledge":
+    case "studio":
+    case "sources":
+    case "http":
+    case "notebook":
+      return <Utility item={item} />;
     case "flows":
-      return <Flows text={item.intent.text} />;
+      return (
+        <Flows proposal={item.intent.flow} selected={item.intent.section} text={item.intent.text} />
+      );
     case "inbox":
       return <Inbox />;
     case "freellm":
       return <FreeLlm item={item} />;
     case "devtoys":
     case "powertoys":
-      return <Toolbox suite={item.id} item={item} active={active} />;
+      return <Toolbox suite={base} item={item} active={active} />;
     case "market":
       return <Market intent={item.intent} />;
     case "publish":
@@ -63,26 +83,31 @@ export function WindowContent({
     case "calendar":
     case "notes":
     case "tasks":
-      return <Documents id={item.id} />;
+      return <Documents id={base} />;
     case "focus":
       return <Focus />;
     case "calculator":
       return <Calculator active={active} />;
     case "files":
-      return <Files />;
+      return <Files searchFor={item.intent.search} />;
     case "launchpad":
       return <Launchpad />;
     case "trash":
       return <Trash />;
     default:
-      return app ? <SandboxedApp app={app} active={active} /> : null;
+      return app ? <SandboxedApp command={item.intent.command} app={app} active={active} /> : null;
   }
 }
 
 function Launchpad() {
-  const { data, open } = useDesktop();
+  const { data, open, profile, update, notify } = useDesktop();
   const [term, setTerm] = useState("");
   const shown = installedApps(data.apps).filter((app) => matches(app, term));
+  const ids = [...Object.keys(utilities), "flows"] as (keyof typeof utilities | "flows")[];
+  const tools = ids.filter((id) =>
+    searchMatch(systemApps[id].name, systemApps[id].description, term),
+  );
+  const count = shown.length + tools.length;
   return (
     <div className="p-5">
       <label className="relative mx-auto mb-6 block max-w-sm">
@@ -95,6 +120,53 @@ function Launchpad() {
           placeholder="搜索已安装应用"
         />
       </label>
+      {!!tools.length && (
+        <>
+          <h3 className="mb-3 text-xs font-medium text-hint">桌面工具</h3>
+          <div className="mb-5 grid gap-2 @lg:grid-cols-2">
+            {tools.map((id) => {
+              const tool = systemApps[id],
+                pinned = profile.pinnedTools.includes(id);
+              return (
+                <div
+                  key={id}
+                  className="flex items-center rounded-xl border border-slate-100 p-2 hover:bg-breeze"
+                >
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    onClick={() => open(id)}
+                  >
+                    <AppGlyph icon={id} className="size-10 shrink-0" />
+                    <span className="min-w-0">
+                      <strong className="block text-sm font-medium">{tool.name}</strong>
+                      <span className="block truncate text-xs text-hint">{tool.description}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg p-2 hover:bg-slate-100"
+                    aria-pressed={pinned}
+                    title={`${pinned ? "取消固定" : "固定到应用栏"} · ${tool.name}`}
+                    onClick={() => {
+                      if (!pinned && profile.pinnedTools.length >= 6)
+                        return notify("最多固定六个桌面工具");
+                      update({
+                        pinnedTools: pinned
+                          ? profile.pinnedTools.filter((v) => v !== id)
+                          : [...profile.pinnedTools, id],
+                      });
+                    }}
+                  >
+                    <Pin className={pinned ? "fill-brand text-brand" : "text-hint"} size={15} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {!!shown.length && <h3 className="mb-3 text-xs font-medium text-hint">已安装应用</h3>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(94px,1fr))] gap-3">
         {shown.map((app) => (
           <button
@@ -109,7 +181,7 @@ function Launchpad() {
         ))}
       </div>
       <div className="my-6 text-center text-sm text-hint">
-        {shown.length ? `共 ${shown.length} 个应用` : "没有匹配的应用"}
+        {count ? `共 ${count} 个应用` : "没有匹配的应用"}
         <Button
           variant="link"
           onClick={() => open("market", { section: "discover", search: term })}

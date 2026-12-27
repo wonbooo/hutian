@@ -16,12 +16,16 @@ export const nodeCall = z
 
 const target = { id: appId, version, session: z.uuid() };
 export const runtimeCommand = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("list") }),
+  z.object({ ...target, action: z.literal("background") }),
+  z.object({ ...target, action: z.literal("detach") }),
   z.object({ ...target, action: z.literal("open") }),
   z.object({ ...target, action: z.literal("request"), call: nodeCall }),
   z.object({ ...target, action: z.literal("close") }),
 ]);
 
 export const nodeResponse = z.object({
+  record: z.string().max(65536).optional(),
   status: z.int().min(200).max(599),
   body: z.string().max(512 * 1024),
   contentType: z.enum(["application/json", "text/plain", "text/html"]),

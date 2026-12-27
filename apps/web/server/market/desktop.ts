@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import type { DesktopState } from "@/lib/market";
+import type { AppCategory, AppKind, DesktopState } from "@/lib/market";
 import type { DesktopAction } from "@/lib/validation/market";
 import type { Database } from "@/server/db";
 import { apps, desktops, installations, releases, user } from "@/server/db/schema";
@@ -50,7 +50,17 @@ async function ensureCatalog(db: Database) {
   await ready;
 }
 
-export async function loadDesktop(db: Database, viewer: Viewer): Promise<DesktopState> {
+export type CatalogFilter = {
+  offset: number;
+  query: string;
+  category?: AppCategory;
+  kind?: AppKind;
+};
+export async function loadDesktop(
+  db: Database,
+  viewer: Viewer,
+  scope?: "desktop" | CatalogFilter,
+): Promise<DesktopState> {
   await ensureCatalog(db);
   const userId = viewer.id;
   return db.transaction(async (tx) => {
@@ -69,6 +79,31 @@ export async function loadDesktop(db: Database, viewer: Viewer): Promise<Desktop
       [desktop] = await tx.select().from(desktops).where(eq(desktops.userId, userId));
     }
     if (!desktop) throw new AppError("桌面初始化失败", 409);
+    const personal = or(
+      isNull(apps.ownerId),
+      eq(apps.ownerId, userId),
+      isNotNull(installations.appId),
+    );
+    const market = typeof scope === "object" ? scope : null;
+    const needle = `%${(market?.query ?? "").replace(/[\\%_]/g, (value) => `\\${value}`)}%`;
+    const filter = market
+      ? and(
+          listedFor(userId),
+          ne(apps.ownerId, userId),
+          isNull(installations.appId),
+          market.kind ? eq(apps.kind, market.kind) : undefined,
+          market.category ? eq(apps.category, market.category) : undefined,
+          market.query
+            ? or(
+                ilike(apps.name, needle),
+                ilike(apps.description, needle),
+                ilike(user.name, needle),
+              )
+            : undefined,
+        )
+      : scope === "desktop"
+        ? personal
+        : or(listedFor(userId), eq(apps.ownerId, userId), isNotNull(installations.appId));
     const rows = await tx
       .select({
         app: apps,
@@ -85,8 +120,10 @@ export async function loadDesktop(db: Database, viewer: Viewer): Promise<Desktop
         pinnedRelease,
         and(eq(pinnedRelease.appId, apps.id), eq(pinnedRelease.version, installations.version)),
       )
-      .where(or(listedFor(userId), eq(apps.ownerId, userId), isNotNull(installations.appId)))
-      .orderBy(desc(apps.updatedAt), asc(apps.id));
+      .where(filter)
+      .orderBy(desc(apps.updatedAt), asc(apps.id))
+      .limit(market ? 31 : 2147483647)
+      .offset(market?.offset ?? 0);
     return {
       viewer,
       wallpaper: desktop.wallpaper,

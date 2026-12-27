@@ -24,9 +24,10 @@ import { DropdownMenu } from "radix-ui";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { desktopKey, loadDesktop, message, ServiceError } from "@/lib/client/api";
-import { type DesktopState, isSystemApp, systemApps } from "@/lib/market";
+import { type DesktopState, isSystemApp, systemApps, utilities } from "@/lib/market";
 import { isToolbox } from "@/lib/tools/catalog";
 import { cn } from "@/lib/utils";
+import { Wallpaper } from "./appearance";
 import { Dock } from "./dock";
 import { Brand } from "./icon";
 import { KeyboardProvider, useKeyboard } from "./keyboard";
@@ -41,9 +42,10 @@ import {
   useDesktop,
   useDesktopModel,
 } from "./state";
+import { Widgets } from "./widgets";
 import { AppWindow } from "./window";
 import { WindowContent } from "./window-content";
-import { foreground, useWindows } from "./windows";
+import { appBase, foreground, useWindows } from "./windows";
 
 export function Desktop() {
   const client = useQueryClient();
@@ -131,6 +133,19 @@ function Workspace({
   failed: boolean;
 }) {
   const model = useDesktopModel(data);
+  const [standalone] = useState(() => new URLSearchParams(location.search).get("standalone"));
+  const [initial] = useState(() => data);
+  useEffect(() => {
+    if (!standalone) return;
+    const app = initial.apps.find(
+      (a) => a.id === standalone && a.installed && !a.installed.removed,
+    );
+    if (!isSystemApp(standalone) && !app) return;
+    const store = useWindows.getState();
+    store.clear();
+    store.open(standalone);
+    store.maximize(standalone);
+  }, [initial, standalone]);
   const windows = useWindows((s) => s.windows);
   const [now, setNow] = useState(() => new Date());
   const [popup, setPopup] = useState<"add" | "search">();
@@ -157,7 +172,7 @@ function Workspace({
       data.apps.filter((a) => a.installed && !a.installed.removed).map((a) => a.id),
     );
     for (const { id } of windows)
-      if (!isSystemApp(id) && !installed.has(id)) useWindows.getState().close(id);
+      if (!isSystemApp(appBase(id)) && !installed.has(appBase(id))) useWindows.getState().close(id);
   }, [windows, data.apps]);
   useEffect(() => {
     const timer = setInterval(
@@ -184,6 +199,7 @@ function Workspace({
   const day = now.getDate();
   return (
     <DesktopContext.Provider value={model}>
+      <Wallpaper now={now} />
       <KeyboardProvider show={setPopup}>
         <TopBar
           syncing={syncing || model.busy}
@@ -195,17 +211,18 @@ function Workspace({
         <div className="absolute inset-x-0 top-(--bar-height) bottom-(--dock-bottom) overflow-x-hidden overflow-y-auto min-[701px]:max-[900px]:pl-(--dock-width)">
           <div className="flex min-h-full flex-col items-center pb-10">
             <Clock now={now} search={() => setPopup("search")} />
+            <Widgets now={now} />
             <Shortcuts day={day} add={() => setPopup("add")} />
           </div>
         </div>
         <div className="pointer-events-none absolute inset-y-0 top-(--bar-height) right-0 bottom-(--dock-bottom) left-(--dock-width) z-20 isolate">
           {windows.map((item, index) => {
-            const system = isSystemApp(item.id) ? systemApps[item.id] : undefined;
-            const app = data.apps.find(
-              (a) => a.id === item.id && a.installed && !a.installed.removed,
-            );
-            const name = system?.name ?? app?.name;
-            const icon = isSystemApp(item.id) ? item.id : app?.icon;
+            const base = appBase(item.id);
+            const system = isSystemApp(base) ? systemApps[base] : undefined;
+            const app = data.apps.find((a) => a.id === base && a.installed && !a.installed.removed);
+            const title = system?.name ?? app?.name;
+            const name = title && base !== item.id ? `${title} · ${item.id.split("~")[1]}` : title;
+            const icon = isSystemApp(base) ? base : app?.icon;
             if (!name || !icon) return null;
             return (
               <AppWindow
@@ -219,7 +236,7 @@ function Workspace({
               >
                 <WindowContent
                   key={
-                    isToolbox(item.id) || item.id === "freellm"
+                    isToolbox(base) || item.id === "freellm"
                       ? item.id
                       : `${item.revision}-${app?.installed?.version ?? ""}`
                   }
@@ -231,7 +248,7 @@ function Workspace({
             );
           })}
         </div>
-        <Dock apps={data.apps} day={day} />
+        <Dock apps={data.apps} day={day} tools={model.profile.pinnedTools} />
         {popup === "search" && <SearchModal close={() => setPopup(undefined)} />}
         {popup === "add" && <AddModal close={() => setPopup(undefined)} />}
         <PointerOverlay />
@@ -292,7 +309,11 @@ function TopBar({
             <ChevronDown className="size-3.5 opacity-75" />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content className="menu-panel" sideOffset={8} align="start">
+            <DropdownMenu.Content
+              className="menu-panel max-h-[82dvh] overflow-y-auto"
+              sideOffset={8}
+              align="start"
+            >
               <DropdownMenu.Label className="px-3 py-1 text-xs text-hint">
                 切换桌面
               </DropdownMenu.Label>
@@ -308,6 +329,12 @@ function TopBar({
                 </DropdownMenu.Item>
               ))}
               <DropdownMenu.Separator className="my-1 border-b" />
+              {Object.entries(utilities).map(([id, item]) => (
+                <DropdownMenu.Item key={id} className="menu-item" onSelect={() => open(id)}>
+                  <Grid2X2 />
+                  {item.name}
+                </DropdownMenu.Item>
+              ))}
               <DropdownMenu.Item className="menu-item" onSelect={() => open("flows")}>
                 <Workflow />
                 工作流

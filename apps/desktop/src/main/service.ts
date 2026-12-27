@@ -3,6 +3,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { app, type UtilityProcess, utilityProcess } from "electron";
+import { runtimeEnvironment } from "./environment";
+import { stageDatabase } from "./upgrade";
 
 const state = () => join(app.getPath("userData"), "local-service.json");
 const entry = () => join(process.resourcesPath, "local-service/apps/web/server.js");
@@ -52,11 +54,13 @@ async function launch() {
   )
     throw Error("本机配置无效");
   const origin = `http://127.0.0.1:${port}`;
+  const markReady = await stageDatabase(app.getPath("userData"), app.getVersion());
   const service = utilityProcess.fork(entry(), [], {
     serviceName: "壶天本机服务",
     cwd: join(process.resourcesPath, "local-service/apps/web"),
     env: {
       ...process.env,
+      ...runtimeEnvironment(),
       HOSTNAME: "127.0.0.1",
       PORT: String(port),
       NODE_ENV: "production",
@@ -83,10 +87,12 @@ async function launch() {
     await wait(300);
     try {
       await testServer(origin, true);
-      if (child === service) return origin;
+      if (child !== service) break;
     } catch {
-      /* cold startup */
+      continue;
     }
+    await markReady();
+    if (child === service) return origin;
   }
   throw Error("本机服务未能启动。请检查磁盘空间、服务端口和数据目录权限后重试。");
 }

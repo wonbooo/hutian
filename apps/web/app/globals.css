@@ -544,3 +544,29 @@
 .dark .app-window :is(input, textarea, select) {
   color-scheme: dark;
 }
+.compact-desk .desktop-shortcuts .shortcut-icon {
+  scale: 0.8;
+}
+.no-motion .desktop-canvas *,
+.no-motion .desktop-canvas *::before {
+  transition-duration: 0s;
+  animation-duration: 0s;
+}
+.solid-glass .desktop-glass {
+  backdrop-filter: none;
+  background-color: var(--color-slate-800);
+}
+[data-scenery="sky"] {
+  background-image: linear-gradient(125deg, var(--color-sky-900), var(--color-indigo-500));
+}
+[data-scenery="forest"] {
+  background-image: linear-gradient(155deg, var(--color-teal-950), var(--color-emerald-600));
+}
+[data-scenery="sunset"] {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-indigo-950),
+    var(--color-violet-600),
+    var(--color-rose-400)
+  );
+}

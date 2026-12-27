@@ -1,6 +1,6 @@
 {
   "name": "@hutian/desktop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "壶天桌面客户端，集中使用应用、开发工具和智能助手。",
   "homepage": "https://github.com/wonbooo/hutian",

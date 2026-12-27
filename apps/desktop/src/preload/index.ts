@@ -11,3 +11,15 @@ if (window.top === window)
   ipcRenderer.on("hutian-open", (_event, target: string) => {
     window.dispatchEvent(new CustomEvent("hutian-open", { detail: target }));
   });
+if (window.top === window && location.protocol === "http:" && location.hostname === "127.0.0.1") {
+  const invoke = (method: string, ...args: unknown[]) =>
+    ipcRenderer.invoke("local-desktop", method, ...args);
+  contextBridge.exposeInMainWorld("hutianDesktop", {
+    detach: (id: string) => invoke("detach", id),
+    stats: () => invoke("stats"),
+    configuration: () => invoke("configuration"),
+    provider: (profile: unknown, key: string, op: string) => invoke("provider", profile, key, op),
+    engine: (enable: boolean) => invoke("engine", enable),
+    updates: () => invoke("updates"),
+  });
+}

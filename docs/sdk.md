@@ -42,12 +42,13 @@ Node.js 包设置 `kind` 为 `node`，`entry` 指向源码入口，打包器跟�
 
 ## HTML SDK
 
-只有声明权限的 HTML 包会得到 `window.hutian`。SDK 版本为 1，声明文件见 [hutian.d.ts](../examples/counter/hutian.d.ts)。应用运行在不透明来源的受限 iframe 内。用户可在应用顶部或坊市详情里授权或撤销。默认不授予权限，版本或摘要改变后需要重新授权。
+只有声明权限的 HTML 包会得到 `window.hutian`。SDK 版本为 2，保留原有调用方式，声明文件见 [hutian.d.ts](../examples/counter/hutian.d.ts)。应用运行在不透明来源的受限 iframe 内。用户可在应用顶部或坊市详情里授权或撤销。默认不授予权限，版本或摘要改变后需要重新授权。
 
 | 声明       | 方法                              | 约束                                                                                |
 | ---------- | --------------------------------- | ----------------------------------------------------------------------------------- |
 | `storage`  | `await hutian.get(key)`           | 返回字符串或 `null`。按站点、账号和应用隔离，同一应用升级后保留数据                 |
 | `storage`  | `await hutian.set(key, value)`    | 键最多 80 字符，单值最多 65,536 字符。传 `null` 删除。序列化后总计最多 131,072 字符 |
+| `storage`  | `await hutian.register(label)`    | 为本版本注册一个桌面搜索指令，名称 1 到 32 个字符，再次注册会替换                   |
 | `notify`   | `await hutian.notify(text)`       | 最多 180 字符，来源显示应用名称                                                     |
 | `transfer` | `await hutian.send(target, text)` | 目标为 `flows`、`devtoys` 或 `freellm`。每次传递都需确认，助手只收到草稿            |
 
@@ -66,6 +67,32 @@ async function increment() {
   }
 }
 ```
+
+## 从模板创建应用
+
+「开发者中心」可载入 HTML、SDK 2 或 Node.js 模板，编辑后导出应用包或带入发布中心。「打开应用包」会验证包并将多文件 HTML 展开为一个可编辑入口。编辑器会将当前草稿、权限声明和模块格式保存在本机。网页沙箱预览使用内存模拟存储，通知和指令写入调试输出。
+
+![开发者中心同时显示源码和应用预览](screenshots/studio-021.jpg)
+
+Node.js 模板支持 CommonJS 与 ESM 两种入口格式。请先发布并安装，再通过容器运行。
+
+HTML 应用注册指令后，在桌面按 `Ctrl + K` 输入指令名。由指令打开时可以从 `hutian.command` 读取名称，普通启动时为空字符串。指令与安装版本的摘要及授权绑定，撤销存储授权后不再显示。收到指令时仍需自行确认高风险操作。
+
+Node.js 应用的 `globalThis.hutian.getData()` 返回上次保存的字符串，首次返回空字符串。调用 `globalThis.hutian.setData(text)` 更新，最多 65,536 个字符。宿主接到本次请求的完整响应时按修订写入，冲突时需重开应用。该记录按账号和应用隔离，跨版本保留，彻底删除安装时清理。不要依靠容器的临时目录持久化。
+
+## 订阅和认证应用源
+
+先将计数器打成 `counter.hutian`。私钥请放在仓库外的私人目录，以下命令以已有的上级目录为例。把 `USER_ID` 换成「应用源 → 开发者认证」显示的当前账号 ID。
+
+```bash
+pnpm source init ../hutian-private.pem
+pnpm source proof ../hutian-private.pem USER_ID
+pnpm source build ../hutian-private.pem "团队工具" team.json counter.hutian
+```
+
+将证明 JSON 粘贴到「开发者认证」提交，交由另一位管理员核对身份和公钥。管理员可在同一页面认证或撤销。私钥只在签名机上使用。更换公钥后需要重新认证。
+
+`team.json` 含 Ed25519 签名及应用包内容，最多 50 个应用、16 MiB。可以直接在「应用源」中打开，也能托管到允许壶天页面跨域读取的 HTTPS 静态地址。首次订阅前请通过可靠渠道核对公钥。客户端订阅后固定公钥，签名无效或来源换钥时停止读取。每个账号在本机最多保存 32 个订阅。更新时主动点击订阅，检查后再导入。签名有效只说明目录内容与对应密钥一致，导入前仍需审核代码和权限。
 
 ## 发布与回退
 

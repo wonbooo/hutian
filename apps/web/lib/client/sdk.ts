@@ -8,7 +8,9 @@ export const labels: Record<Permission, string> = {
 export const namespace = (viewer: string, id: string) => `hutian:sdk:${viewer}:${id}`;
 export const grants = (viewer: string, id: string, release: Release) =>
   `${namespace(viewer, id)}:${release.version}:${release.digest}`;
+export const commandKey = (viewer: string, id: string) => `hutian:command:${viewer}:${id}`;
 export const callSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("register"), value: z.string().trim().min(1).max(32) }),
   z.object({ method: z.literal("get"), key: z.string().min(1).max(80) }),
   z.object({
     method: z.literal("set"),
@@ -46,17 +48,18 @@ export function invokeStorage(space: string, key: string, value?: string | null)
   return true;
 }
 export function clearApp(viewer: string, id: string) {
+  localStorage.removeItem(commandKey(viewer, id));
   const prefix = namespace(viewer, id);
   for (const key of Object.keys(localStorage))
     if (key === prefix || key.startsWith(`${prefix}:`)) localStorage.removeItem(key);
 }
-export function injectSdk(token: string) {
+export function injectSdk(token: string, command?: string) {
   return `<script>(()=>{const call=(method,args)=>new Promise((resolve,reject)=>{
  const {port1,port2}=new MessageChannel();
  const timer=setTimeout(()=>{port1.close();reject(Error("桌面请求超时"))},30000);
  port1.onmessage=({data})=>{clearTimeout(timer);port1.close();if(data.error)reject(Error(data.error));else resolve(data.value)};
  parent.postMessage({channel:"hutian-sdk",token:${JSON.stringify(token)},call:{method,...args}},"*",[port2])
  });
- window.hutian=Object.freeze({version:1,get:key=>call("get",{key}),set:(key,value)=>call("set",{key,value}),notify:value=>call("notify",{value}),send:(target,value)=>call("send",{target,value})});
+ window.hutian=Object.freeze({version:2,command:${JSON.stringify(command ?? "").replaceAll("<", "\\u003c")},register:value=>call("register",{value}),get:key=>call("get",{key}),set:(key,value)=>call("set",{key,value}),notify:value=>call("notify",{value}),send:(target,value)=>call("send",{target,value})});
  })()</script>`;
 }

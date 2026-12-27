@@ -2,17 +2,31 @@
 
 import { House } from "lucide-react";
 import { useRef, useState } from "react";
-import { type AppIcon, type CatalogApp, installedApps, systemApps } from "@/lib/market";
+import {
+  type AppIcon,
+  type CatalogApp,
+  installedApps,
+  isSystemApp,
+  systemApps,
+} from "@/lib/market";
 import { cn } from "@/lib/utils";
 import { AppGlyph } from "./icon";
-import { foreground, useWindows } from "./windows";
+import { appBase, foreground, useWindows } from "./windows";
 
 type DockItem = { id: string; name: string; icon: AppIcon | "desktop" };
 export function calculateDockScale(distance: number) {
   return 1 + 0.55 * Math.exp(-0.5 * (distance / 84) ** 2);
 }
 
-export function Dock({ apps = [], day }: { apps?: CatalogApp[]; day?: number }) {
+export function Dock({
+  apps = [],
+  day,
+  tools = [],
+}: {
+  apps?: CatalogApp[];
+  day?: number;
+  tools?: string[];
+}) {
   const windows = useWindows((s) => s.windows);
   const top = foreground(windows);
   const running = windows.map((w) => w.id);
@@ -26,7 +40,29 @@ export function Dock({ apps = [], day }: { apps?: CatalogApp[]; day?: number }) 
       { id: "market", ...systemApps.market, icon: "market" },
       { id: "publish", ...systemApps.publish, icon: "publish" },
     ],
-    items,
+    [
+      ...items,
+      ...tools.flatMap((id) =>
+        isSystemApp(id) ? [{ id, name: systemApps[id].name, icon: id }] : [],
+      ),
+      ...running
+        .filter((id) => !tools.includes(id))
+        .flatMap((id) => {
+          const base = appBase(id);
+          const app = isSystemApp(base)
+            ? { icon: base, name: systemApps[base].name }
+            : apps.find((a) => a.id === base);
+          if (
+            !app ||
+            items.some((a) => a.id === id) ||
+            ["launchpad", "market", "publish", "settings", "trash"].includes(id)
+          )
+            return [];
+          return [
+            { id, name: app.name + (id === base ? "" : ` · ${id.split("~")[1]}`), icon: app.icon },
+          ];
+        }),
+    ],
     [
       { id: "settings", ...systemApps.settings, icon: "settings" },
       { id: "trash", ...systemApps.trash, icon: "trash" },
@@ -34,7 +70,7 @@ export function Dock({ apps = [], day }: { apps?: CatalogApp[]; day?: number }) 
   ];
   const [hover, setHover] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
-  const compact = items.length > 4;
+  const compact = groups.flat().length > 10;
   const onSelect = (id: string) => {
     const { open, minimize, reveal } = useWindows.getState();
     if (id === "desktop") reveal();

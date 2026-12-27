@@ -9,7 +9,8 @@ export const workspaceKey = (viewer: string) => `hutian:workspace:${viewer}`;
 
 // 仅当当前访客原地注册新账号时迁移，登录既有账号没有此步骤。
 export function transferToolPreferences(previous: string, next: string) {
-  if (previous === next) return;
+  if (previous === next) return true;
+  let complete = true;
   const keys = [
     profileKey,
     flowKey,
@@ -25,7 +26,9 @@ export function transferToolPreferences(previous: string, next: string) {
       localStorage.setItem(key(next), value);
       localStorage.removeItem(key(previous));
     } catch {
-      // 存储被禁用或已满不影响用户注册，有旧值时保留旧值。
+      // 账号注册不受存储空间影响，保留旧值以便重试。
+      complete = false;
     }
   }
+  return complete;
 }

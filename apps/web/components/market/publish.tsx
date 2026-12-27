@@ -101,6 +101,7 @@ export function Publisher({ intent }: { intent: Intent }) {
           <Owned apps={owned} go={go} />
         ) : (
           <PublishForm
+            bundle={!editing ? intent.bundle : undefined}
             initial={intent.section}
             html={!editing ? intent.html : undefined}
             app={owned.find((app) => app.id === editing)}
@@ -140,12 +141,14 @@ function Field({
 }
 
 function PublishForm({
+  bundle,
   html,
   initial,
   app,
   onSuccess,
   cancel,
 }: {
+  bundle?: PublishInput;
   html?: string;
   initial?: string;
   app?: CatalogApp;
@@ -178,6 +181,7 @@ function PublishForm({
       filename: html ? "generated.html" : "",
       content: html ?? "",
       permissions: [],
+      ...bundle,
     },
   });
   const [kind, icon, filename, url, requested] = useWatch({

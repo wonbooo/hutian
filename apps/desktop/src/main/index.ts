@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -22,6 +22,7 @@ import {
   isExternalWebLink,
 } from "../shared/navigation";
 import { configureDisplayMedia } from "./display-media";
+import { configuration, engine, provider, stats } from "./environment";
 import iconPath from "./hutian.png?asset";
 import {
   canStartLocal,
@@ -47,13 +48,24 @@ const choiceFile = () => join(app.getPath("userData"), "connection.json");
 const setupFile = () => join(__dirname, "../renderer/index.html");
 let allowed: string[] = [];
 let connecting = false;
+const detached = new Set<BrowserWindow>();
 let activeLocal = "";
 let notice = "";
 function choose() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  activeLocal = "";
-  allowed.splice(0);
-  void mainWindow.loadFile(setupFile());
+  const window = mainWindow;
+  void window
+    .loadFile(setupFile())
+    .then(() => {
+      if (window.isDestroyed() || window.webContents.getURL() !== pathToFileURL(setupFile()).href)
+        return;
+      for (const child of detached) child.destroy();
+      activeLocal = "";
+      allowed.splice(0);
+    })
+    .catch(() => {
+      /* 用户保留了未保存的编辑。 */
+    });
   showMainWindow();
 }
 function saved() {
@@ -91,6 +103,56 @@ async function connect(value: string, save: boolean, checkOnly = false) {
   }
 }
 function setupIPC() {
+  ipcMain.handle("local-desktop", async (event, action, ...args: unknown[]) => {
+    const win = mainWindow;
+    if (
+      !win ||
+      !activeLocal ||
+      event.sender !== win.webContents ||
+      event.senderFrame !== win.webContents.mainFrame ||
+      new URL(event.senderFrame.url).origin !== activeLocal
+    )
+      throw Error("仅限本机主窗口");
+    if (action === "stats") return stats();
+    if (!win.isVisible() || !win.isFocused()) throw Error("请在本机窗口操作");
+    if (action === "configuration") return configuration();
+    if (action === "provider")
+      return provider(
+        win,
+        args[0] as Parameters<typeof provider>[1],
+        String(args[1] ?? ""),
+        String(args[2]),
+      );
+    if (action === "engine" && typeof args[0] === "boolean") return engine(win, args[0]);
+    if (action === "updates") return checkUpdates();
+    if (
+      action !== "detach" ||
+      typeof args[0] !== "string" ||
+      !/^[a-z0-9-]{1,64}$/.test(args[0]) ||
+      detached.size >= 8
+    )
+      throw Error("独立窗口不可用");
+    const child = new BrowserWindow({
+      width: 980,
+      height: 720,
+      show: false,
+      title: "壶天",
+      webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true },
+    });
+    guardUnsaved(child);
+    detached.add(child);
+    child.once("closed", () => detached.delete(child));
+    child.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    child.webContents.on("will-navigate", (event) => event.preventDefault());
+    child.webContents.on("will-redirect", (event) => event.preventDefault());
+    child.once("ready-to-show", () => child.show());
+    try {
+      await child.loadURL(`${activeLocal}/?standalone=${args[0]}`);
+    } catch {
+      child.destroy();
+      throw Error("加载失败");
+    }
+  });
   ipcMain.handle("welcome", async (event, kind: unknown, value: unknown) => {
     if (
       event.sender !== mainWindow?.webContents ||
@@ -112,6 +174,20 @@ function setupIPC() {
     } catch (error) {
       return { message: error instanceof Error ? error.message : "服务未就绪" };
     }
+  });
+}
+function guardUnsaved(window: BrowserWindow) {
+  window.webContents.on("will-prevent-unload", (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: "warning",
+      message: "还有未保存的工作",
+      detail: "离开桌面会丢失未保存的输入。",
+      buttons: ["继续编辑", "放弃并离开"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (choice === 1) event.preventDefault();
+    else isQuitting = false;
   });
 }
 function createWindow(): BrowserWindow {
@@ -143,7 +219,10 @@ function createWindow(): BrowserWindow {
     if (
       activeLocal &&
       new URL(details.url).origin === activeLocal &&
-      details.webContentsId === window.webContents.id
+      (details.webContentsId === window.webContents.id ||
+        [...detached].some(
+          (child) => !child.isDestroyed() && child.webContents.id === details.webContentsId,
+        ))
     )
       details.requestHeaders["x-hutian-local"] = localGate;
     callback({ requestHeaders: details.requestHeaders });
@@ -211,18 +290,7 @@ function createWindow(): BrowserWindow {
       window.hide();
     }
   });
-  window.webContents.on("will-prevent-unload", (event) => {
-    const choice = dialog.showMessageBoxSync(window, {
-      type: "warning",
-      message: "还有未保存的工作",
-      detail: "离开桌面会丢失未保存的输入。",
-      buttons: ["继续编辑", "放弃并离开"],
-      defaultId: 0,
-      cancelId: 0,
-    });
-    if (choice === 1) event.preventDefault();
-    else isQuitting = false;
-  });
+  guardUnsaved(window);
   window.once("closed", () => {
     mainWindow = null;
   });
@@ -260,7 +328,7 @@ function createTray(): Tray {
           (
             await dialog.showMessageBox({
               message: "切换工作空间？",
-              detail: "未保存的内容会丢失。",
+              detail: "所有独立窗口将一并关闭，未保存的内容会丢失。",
               buttons: ["取消", "切换"],
               cancelId: 0,
             })
@@ -276,6 +344,18 @@ function createTray(): Tray {
       type: "checkbox",
       checked: hotkeysEnabled,
       click: (item) => setHotkeys(item.checked),
+    },
+    {
+      label: "打开升级备份目录",
+      click: async () => {
+        const directory = join(app.getPath("userData"), "database-backups");
+        if (!existsSync(directory)) {
+          await dialog.showMessageBox({ message: "暂无本机数据库升级备份" });
+          return;
+        }
+        const error = await shell.openPath(directory);
+        if (error) await dialog.showMessageBox({ message: "无法打开升级备份目录", detail: error });
+      },
     },
     { label: "检查更新", click: () => void checkUpdates() },
     { type: "separator" },

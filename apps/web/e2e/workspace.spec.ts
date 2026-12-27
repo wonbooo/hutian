@@ -58,8 +58,9 @@ test("桌面断网后缓存应用和本机文件可用，支持新建目录、�
   await panel(page, "单位换算").getByTitle("关闭").click();
   await icons(page).getByText("收纳").click();
   const files = panel(page, "收纳");
-  page.once("dialog", (alert) => alert.accept("本地"));
   await files.getByText("新建文件夹").click();
+  await panel(page, "文件夹名称").getByRole("textbox").fill("本地");
+  await panel(page, "文件夹名称").getByRole("button", { name: "确定" }).click();
   await files.getByText("本地", { exact: true }).click();
   await files
     .locator("input[type=file]")

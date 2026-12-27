@@ -77,6 +77,7 @@ export type LocalFile = {
   parent?: string;
   folder?: boolean;
   deleted?: boolean;
+  received?: { id: string; revision: number; name: string; folder: string; digest: string };
 };
 export function entries(viewer: string): Promise<LocalFile[]> {
   return transactStore("files", "readonly", (store) => store.index("viewer").getAll(viewer));
