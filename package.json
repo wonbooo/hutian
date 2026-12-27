@@ -1,6 +1,6 @@
 {
   "name": "hutian",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.9",
@@ -14,16 +14,25 @@
     "dev:desktop": "pnpm --filter @hutian/desktop dev",
     "build": "pnpm -r build",
     "build:web": "pnpm --filter @hutian/web build",
-    "dist:desktop": "pnpm --filter @hutian/desktop dist",
+    "dist:desktop": "pnpm --filter @hutian/desktop run dist",
+    "dist:desktop:win": "pnpm --filter @hutian/desktop run dist:win",
+    "dist:desktop:mac": "pnpm --filter @hutian/desktop run dist:mac",
+    "dist:desktop:linux": "pnpm --filter @hutian/desktop run dist:linux",
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check . && pnpm -r lint",
     "format": "biome check --write .",
     "test": "pnpm -r test",
+    "e2e": "pnpm --filter @hutian/web e2e",
+    "pack:node": "node scripts/pack-node.mjs",
+    "setup:local": "node scripts/setup-local.mjs",
+    "freellm:up": "node scripts/freellm.mjs up",
+    "freellm:stop": "node scripts/freellm.mjs stop",
     "db:generate": "pnpm --filter @hutian/web db:generate",
     "db:migrate": "pnpm --filter @hutian/web db:migrate",
     "db:studio": "pnpm --filter @hutian/web db:studio"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.2"
+    "@biomejs/biome": "2.6.2",
+    "esbuild": "0.28.2"
   }
 }

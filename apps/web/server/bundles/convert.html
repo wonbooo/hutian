@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><title>单位换算</title>
+<style>
+*{box-sizing:border-box}body{min-height:100dvh;margin:0;display:grid;place-items:center;background:#f8fafc;font:15px system-ui;color:#34445c}
+main{width:90%;max-width:550px}h2{font-weight:500}
+section{display:flex;gap:14px;align-items:center;margin-top:22px}label{flex:1;min-width:0;display:grid;gap:12px}
+input,select,button{border:1px solid #dfe6f0;color:inherit;background:white;border-radius:12px;font:inherit;padding:12px;min-width:0;width:100%}
+input{font:500 clamp(14px,5vw,26px) system-ui;color:#3366cf}button{width:auto;cursor:pointer}button:hover{background:#eef3ff}
+</style>
+<main><h2>单位换算</h2><select aria-label="类别" id="type"></select><section>
+<label><input aria-label="数值" type="number" id="value" value="1"><select id="a" aria-label="原单位"></select></label>
+<button type="button" aria-label="交换">⇄</button>
+<label><input aria-label="结果" readonly id="result"><select id="b" aria-label="目标单位"></select></label>
+</section></main>
+<script>
+const $=id=>document.getElementById(id),groups={长度:{米:1,厘米:.01,毫米:.001,千米:1000,英里:1609.344,英尺:.3048},质量:{千克:1,克:.001,斤:.5,磅:.45359237,吨:1000},面积:{平方米:1,公顷:10000,亩:10000/15,平方千米:1e6},温度:{摄氏度:1,华氏度:5/9,开尔文:1}};
+const offset={摄氏度:0,华氏度:32,开尔文:273.15};
+function fill(id,data){$(id).replaceChildren(...Object.keys(data).map(k=>new Option(k,k)))}
+function convert(){
+  const group=groups[$('type').value],a=$('a').value,b=$('b').value;
+  const result=($('value').valueAsNumber-(offset[a]||0))*group[a]/group[b]+(offset[b]||0);
+  $('result').value=Number.isFinite(result)?Number(result.toPrecision(11)):'';
+}
+function change(){const group=groups[$('type').value];fill('a',group);fill('b',group);$('b').selectedIndex=1;convert()}
+fill('type',groups);change();$('type').onchange=change;
+for(const id of ['a','b','value'])$(id).oninput=convert;
+document.querySelector('button').onclick=()=>{[$('a').value,$('b').value]=[$('b').value,$('a').value];convert()};
+</script></html>

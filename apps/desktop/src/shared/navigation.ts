@@ -32,5 +32,18 @@ export function isAllowedNavigation(targetUrl: string, allowed: readonly string[
     return true;
   }
 
-  return allowed.includes(parsed.origin);
+  return (
+    (parsed.protocol === "http:" || parsed.protocol === "https:") && allowed.includes(parsed.origin)
+  );
+}
+
+/** 外部打开只交给网页协议，避免第三方服务唤起系统上的任意协议处理程序。 */
+export function isExternalWebLink(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const target = new URL(value);
+  return (
+    (target.protocol === "http:" || target.protocol === "https:") &&
+    !target.username &&
+    !target.password
+  );
 }

@@ -1,32 +1,30 @@
 appId: com.hutian.app
 productName: 壶天
 copyright: Copyright © 壶天
+artifactName: "hutian-${version}-${os}-${arch}.${ext}"
+icon: src/main/hutian.png
 
-# 只打包构建产物和运行时依赖。源码、配置和测试不进安装包。
+# 保持 Electron 壳独立，Web 服务、配置和测试不进入安装包。
 files:
   - out/**
   - package.json
   - "!**/*.map"
-
 directories:
   output: dist
   buildResources: resources
-
-# 没有原生模块，不需要按 Electron 的 ABI 重新编译依赖。
+asar: true
 npmRebuild: false
 
-# 签名凭据全部从环境变量读取。哪一项没设置，electron-builder 就跳过
-# 对应平台的签名，未签名的安装包仍然能打出来。
 mac:
-  target: dmg
+  target:
+    - dmg
+    - zip
   category: public.app-category.productivity
+  darkModeSupport: true
+  hardenedRuntime: true
+
 win:
   target: nsis
-  # 签名凭据不写在这里。需要签名时构建前设置 CSC_LINK 与 CSC_KEY_PASSWORD，
-  # electron-builder 会自动读取。未设置时打出的安装包不签名，仍然可用。
-linux:
-  target: AppImage
-  category: Utility
 
 nsis:
   oneClick: false
@@ -34,5 +32,24 @@ nsis:
   allowToChangeInstallationDirectory: true
   deleteAppDataOnUninstall: false
 
-# 自动更新的发布源先不配置。接入发布渠道时再补 publish 段，
-# 安装包在此之前不会尝试检查更新。
+# 使用稳定的 ASCII 程序名，桌面入口、窗口标识和包管理器共用同一个名称。
+linux:
+  target:
+    - AppImage
+    - deb
+  executableName: hutian
+  syncDesktopName: true
+  category: Utility
+  maintainer: "Hutian contributors <wonbooo@users.noreply.github.com>"
+  synopsis: 壶天桌面客户端
+  desktop:
+    entry:
+      StartupNotify: true
+
+deb:
+  packageName: hutian
+  packageCategory: utils
+
+# 使用自包含的 AppImage 运行时，避免依赖旧版 libfuse2。
+toolsets:
+  appimage: "1.0.3"

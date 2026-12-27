@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <title>容器时钟</title>
+    <style>
+      body { min-height:100dvh; margin:0; display:grid; place-items:center; font:16px system-ui; background:#101f42; color:white; text-align:center; }
+      output { display:block; font:500 clamp(30px,8vw,64px) monospace; margin:20px 0; }
+      small { color:#b7c8eb; }
+      button { color:white; background:#3366ed; font:inherit; border:0; padding:10px 18px; border-radius:12px; cursor:pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>正在获取容器时间…</small>
+      <output>--:--:--</output>
+      <button type="button">刷新时间</button>
+    </main>
+    <script>
+      async function update() {
+        const reply = await fetch("/api/clock");
+        const {now,runtime} = await reply.json();
+        document.querySelector("small").textContent = `Node.js ${runtime} · UTC`;
+        document.querySelector("output").textContent = now.slice(11,19);
+      }
+      document.querySelector("button").onclick=update;
+      update();
+    </script>
+  </body>
+</html>

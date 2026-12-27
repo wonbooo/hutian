@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>世界时钟</title>
+<style>
+body{margin:0;background:linear-gradient(140deg,#102557,#283579 52%,#724f90);min-height:100dvh;display:grid;place-items:center;color:white;font:14px system-ui}
+main{width:90%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px;padding:20px 0}
+section{padding:18px;border:1px solid #ffffff26;border-radius:20px;background:#ffffff0f}
+b{display:block;font:300 32px system-ui;font-variant-numeric:tabular-nums;margin:6px 0}small{color:#d4e0ff}
+</style><main></main>
+<script>
+const cities={'上海':'Asia/Shanghai','东京':'Asia/Tokyo','悉尼':'Australia/Sydney','伦敦':'Europe/London','巴黎':'Europe/Paris','纽约':'America/New_York'};
+const update=Object.entries(cities).map(([name,timeZone])=>{
+  const area=document.createElement('section'),clock=document.createElement('b'),date=document.createElement('small');
+  area.append(name,clock,date);document.querySelector('main').append(area);
+  const timeFormat=new Intl.DateTimeFormat('zh-CN',{timeZone,timeStyle:'medium',hourCycle:'h23'});
+  const dateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone,month:'long',day:'numeric',weekday:'short'});
+  return ()=>{const now=new Date();clock.textContent=timeFormat.format(now);date.textContent=dateFormat.format(now)};
+});
+function tick(){for(const paint of update)paint()}tick();setInterval(tick,1000);
+</script></html>

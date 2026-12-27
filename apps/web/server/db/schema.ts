@@ -1,4 +1,16 @@
-import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import type { AppCategory, AppIcon, AppKind, Wallpaper } from "@/lib/market";
 
 const id = () => text("id").primaryKey();
 
@@ -16,6 +28,7 @@ export const user = pgTable("user", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
+  isAnonymous: boolean("is_anonymous").notNull().default(false),
   image: text("image"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -66,3 +79,95 @@ export const verification = pgTable("verification", {
 
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
+
+/** 只有随系统交付的应用没有所有者。外部发布者无法指定 id 或内置类型。 */
+export const apps = pgTable(
+  "market_app",
+  {
+    id: id(),
+    ownerId: text("owner_id").references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    kind: text("kind").$type<AppKind>().notNull(),
+    category: text("category").$type<AppCategory>().notNull(),
+    icon: text("icon").$type<AppIcon>().notNull(),
+    version: text("version").notNull(),
+    isPublic: boolean("is_public").notNull().default(false),
+    listed: boolean("listed").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("market_owner_name").on(table.ownerId, table.name),
+    index("market_public_listed").on(table.isPublic, table.listed),
+  ],
+);
+
+/** 发布后内容不可变，桌面安装固定到一条版本记录。列表查询不读 payload。 */
+export const releases = pgTable(
+  "app_release",
+  {
+    appId: text("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    version: text("version").notNull(),
+    url: text("url"),
+    format: text("format").$type<"html" | "cjs" | "mjs">(),
+    payload: text("payload").notNull(),
+    digest: text("digest").notNull(),
+    bytes: integer("bytes").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.appId, table.version] })],
+);
+
+export const desktops = pgTable("desktop", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  wallpaper: text("wallpaper").$type<Wallpaper>().notNull().default("moon"),
+  revision: integer("revision").notNull().default(0),
+});
+
+export const installations = pgTable(
+  "installation",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => desktops.userId, { onDelete: "cascade", onUpdate: "cascade" }),
+    appId: text("app_id").notNull(),
+    version: text("version").notNull(),
+    position: integer("position").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    installedAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.appId] }),
+    foreignKey({
+      columns: [table.appId, table.version],
+      foreignColumns: [releases.appId, releases.version],
+    }).onDelete("cascade"),
+    index("installation_release").on(table.appId, table.version),
+  ],
+);
+
+export const documents = pgTable(
+  "app_document",
+  {
+    userId: text("user_id").notNull(),
+    appId: text("app_id").notNull(),
+    data: jsonb("data").notNull(),
+    revision: integer("revision").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.appId] }),
+    foreignKey({
+      columns: [table.userId, table.appId],
+      foreignColumns: [installations.userId, installations.appId],
+    })
+      .onUpdate("cascade")
+      .onDelete("cascade"),
+  ],
+);

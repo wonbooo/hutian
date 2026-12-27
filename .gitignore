@@ -7,6 +7,7 @@ node_modules/
 .env.*
 !.env.example
 .envrc
+.hutian/
 
 # Next.js
 # 注意 next-env.d.ts 要提交，Next 会自己维护它。

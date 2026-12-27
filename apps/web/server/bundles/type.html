@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><title>文字工坊</title>
+<style>
+body{margin:0;box-sizing:border-box;padding:18px;height:100dvh;display:flex;flex-direction:column;gap:14px;font:14px system-ui;color:#3d4562;background:#f4f7fc}
+div{display:flex;gap:8px;flex-wrap:wrap}button{font:inherit;cursor:pointer;background:white;border:1px solid #dbe1f0;color:inherit;border-radius:8px;padding:8px}
+textarea{flex:1;min-height:0;padding:18px;resize:none;border-radius:12px;border:1px solid #e1e6f4;font:16px/1.7 system-ui;outline-color:#5464eb;color:#152449}
+</style>
+<div><button type="button">移除空行</button><button type="button">行首尾去空格</button><button type="button">转为大写</button><button type="button">转为小写</button><button type="button">撤销</button></div>
+<textarea aria-label="原文" placeholder="在此粘贴需要处理的文字…"></textarea><output></output>
+<script>
+const input=document.querySelector('textarea'),undo=[];
+function count(){
+  const s=input.value;
+  document.querySelector('output').textContent=`${Array.from(s).length} 字符　${(s.match(/\p{Script=Han}/gu)||[]).length} 汉字　${(s.match(/[a-z]+/gi)||[]).length} 英文单词　${s?s.split('\n').length:0} 行`;
+}
+const ops=[s=>s.split('\n').filter(line=>line.trim()).join('\n'),s=>s.split('\n').map(line=>line.trim()).join('\n'),s=>s.toUpperCase(),s=>s.toLowerCase()];
+document.querySelectorAll('button').forEach((btn,i)=>{btn.onclick=()=>{
+  if(ops[i]){if(undo.length===10)undo.shift();undo.push(input.value);input.value=ops[i](input.value)}
+  else if(undo.length)input.value=undo.pop();count();
+}});
+input.oninput=count;count();
+</script></html>

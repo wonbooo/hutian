@@ -1,0 +1,188 @@
+name: Desktop packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      web_url:
+        description: Web 地址，留空使用仓库变量 HUTIAN_DESKTOP_URL 或 http://localhost:3000
+        required: false
+        type: string
+      sign_mac:
+        description: 使用仓库 Secrets 中的 Apple Developer ID 签名并公证
+        type: boolean
+        default: false
+      publish:
+        description: 将全部安装包发布到当前 main 提交的 GitHub Release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  HUTIAN_DESKTOP_URL: ${{ inputs.web_url || vars.HUTIAN_DESKTOP_URL || 'http://localhost:3000' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: ${{ matrix.platform }} / ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: win, arch: x64, runner: windows-2025 }
+          - { platform: win, arch: arm64, runner: windows-11-arm }
+          - { platform: linux, arch: x64, runner: ubuntu-24.04 }
+          - { platform: linux, arch: arm64, runner: ubuntu-24.04-arm }
+          - { platform: mac, arch: x64, runner: macos-15-intel }
+          - { platform: mac, arch: arm64, runner: macos-15 }
+    env:
+      npm_config_electron_mirror: https://github.com/electron/electron/releases/download/
+      ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
+      TARGET_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - name: Check desktop
+        run: |
+          pnpm --filter @hutian/desktop install --frozen-lockfile
+          pnpm --filter @hutian/desktop typecheck
+          pnpm --filter @hutian/desktop test
+      - name: Build on native runner
+        if: matrix.platform != 'mac' || !inputs.sign_mac
+        run: pnpm dist:desktop "--$TARGET_ARCH"
+      - name: Sign and notarize on macOS
+        if: matrix.platform == 'mac' && inputs.sign_mac
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${CSC_LINK:?missing CSC_LINK}" "${CSC_KEY_PASSWORD:?missing CSC_KEY_PASSWORD}"
+          : "${APPLE_ID:?missing APPLE_ID}" "${APPLE_TEAM_ID:?missing APPLE_TEAM_ID}"
+          : "${APPLE_APP_SPECIFIC_PASSWORD:?missing APPLE_APP_SPECIFIC_PASSWORD}"
+          pnpm dist:desktop:mac "--$TARGET_ARCH"
+      - name: Verify Windows installer and executable architecture
+        if: matrix.platform == 'win'
+        working-directory: apps/desktop/dist
+        shell: pwsh
+        run: |
+          $installer = Get-Item "hutian-*-win-$env:TARGET_ARCH.exe"
+          $checksum = (Get-Content -Raw -LiteralPath "$($installer.FullName).sha256").Trim()
+          $digest = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
+          if ($checksum -ne "$digest  $($installer.Name)") { throw "Installer checksum mismatch" }
+          $exe = Get-Item 'win*-unpacked/壶天.exe'
+          $binary = [System.IO.BinaryReader]::new($exe.OpenRead())
+          try {
+            $binary.BaseStream.Position = 0x3c
+            $binary.BaseStream.Position = $binary.ReadInt32()
+            if ($binary.ReadUInt32() -ne 0x4550) { throw "Invalid PE executable" }
+            $expected = @{ x64 = 0x8664; arm64 = 0xaa64 }
+            if ($binary.ReadUInt16() -ne $expected[$env:TARGET_ARCH]) { throw "Wrong CPU architecture" }
+          } finally {
+            $binary.Dispose()
+          }
+      - name: Verify Linux packages
+        if: matrix.platform == 'linux'
+        working-directory: apps/desktop/dist
+        run: |
+          sha256sum -c *.AppImage.sha256 *.deb.sha256
+          test "$(dpkg-deb -f ./*.deb Package)" = hutian
+          test "$(dpkg-deb -f ./*.deb Architecture)" = "$(dpkg --print-architecture)"
+          dpkg-deb -x ./*.deb "$RUNNER_TEMP/deb"
+          test -x "$RUNNER_TEMP/deb/opt/壶天/hutian"
+          test -s "$RUNNER_TEMP/deb/usr/share/applications/hutian.desktop"
+          ./*.AppImage --appimage-extract > /dev/null
+          test -x squashfs-root/AppRun
+          test -s squashfs-root/hutian.desktop
+          cmp squashfs-root/resources/app.asar "$RUNNER_TEMP/deb/opt/壶天/resources/app.asar"
+      - name: Verify macOS packages
+        if: matrix.platform == 'mac'
+        working-directory: apps/desktop/dist
+        env:
+          CHECK_NOTARIZATION: ${{ inputs.sign_mac }}
+        run: |
+          shasum -a 256 -c *.dmg.sha256 *.zip.sha256
+          hdiutil verify ./*.dmg
+          ditto -x -k ./*.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/壶天.app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.hutian.app
+          lipo "$app/Contents/MacOS/壶天" -verify_arch "$(uname -m)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          if [[ "$CHECK_NOTARIZATION" == "true" ]]; then xcrun stapler validate "$app"; fi
+      - name: Upload packages and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hutian-${{ matrix.platform }}-${{ matrix.arch }}
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.sha256
+
+  release:
+    name: Publish desktop release
+    needs: build
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    concurrency: desktop-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: hutian-*
+          path: packages
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Check every installer and prepare download links
+        env:
+          SIGN_MAC: ${{ inputs.sign_mac }}
+        run: node apps/desktop/scripts/prepare-release.mjs packages
+      - name: Create release for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$(node -p "require('./apps/desktop/package.json').version")"
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::error::main has changed. Build the new commit before publishing."
+            exit 1
+          fi
+          matches=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$matches"; then
+            echo "::error::Tag $tag already exists. Bump the version before publishing."
+            exit 1
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --latest \
+            --title "壶天 $tag" --notes-file release-notes.md \
+            packages/*.{exe,dmg,zip,AppImage,deb} packages/SHA256SUMS
+          gh release view "$tag" --json url --jq '.url' >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><title>画板</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;font:14px system-ui;color:#314261;background:#eff3fa}
+  header{display:flex;align-items:center;gap:10px;padding:12px;flex-wrap:wrap;border-bottom:1px solid #dbe2ef;background:white}
+  input,button{cursor:pointer;accent-color:#5266ec}input[type=color]{border:0;background:none;width:30px;height:30px;padding:0}
+  button{font:inherit;border:none;color:inherit;background:#edf3fd;border-radius:8px;padding:6px 10px}button:hover{background:#dce6ff}
+  .selected{background:#5364d7;color:white}input[type=range]{width:90px}
+  main{flex:1;min-height:0;padding:14px;display:grid;place-items:center}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;box-shadow:0 2px 14px #1c336916;border-radius:10px;background:white}
+</style>
+<header>
+<input id="ink" type="color" aria-label="颜色" value="#435bec">
+<input id="width" type="range" aria-label="粗细" min="1" max="42" value="6">
+<button type="button" id="pen" class="selected">画笔</button><button type="button" id="eraser">橡皮</button>
+<button type="button" id="undo">撤销</button><button type="button" id="clear">清空</button>
+</header>
+<main><canvas aria-label="画布" width="1440" height="960"></canvas></main>
+<script>
+const el = id=>document.getElementById(id), canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
+let erasing=false,pointer=null;
+const snapshots=[];
+function remember(){if(snapshots.length===8)snapshots.shift();snapshots.push(c.getImageData(0,0,canvas.width,canvas.height))}
+function mode(erase){erasing=erase;el('pen').classList.toggle('selected',!erase);el('eraser').classList.toggle('selected',erase)}
+el('pen').onclick=()=>mode(false);el('eraser').onclick=()=>mode(true);el('ink').oninput=()=>mode(false);
+el('undo').onclick=()=>{const data=snapshots.pop();if(data)c.putImageData(data,0,0)};
+el('clear').onclick=()=>{remember();c.clearRect(0,0,canvas.width,canvas.height)};
+function pt(e){const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height]}
+canvas.onpointerdown=e=>{
+  if(pointer!==null)return;
+  pointer=e.pointerId;canvas.setPointerCapture(pointer);remember();
+  c.lineWidth=Number(el('width').value)*canvas.width/canvas.clientWidth;c.strokeStyle=el('ink').value;
+  c.globalCompositeOperation=erasing?'destination-out':'source-over';c.lineCap='round';c.lineJoin='round';
+  const [x,y]=pt(e);c.beginPath();c.moveTo(x,y);c.lineTo(x+.01,y);c.stroke();
+};
+canvas.onpointermove=e=>{if(e.pointerId===pointer){c.lineTo(...pt(e));c.stroke()}};
+canvas.onlostpointercapture=()=>{pointer=null};
+</script>
+</html>

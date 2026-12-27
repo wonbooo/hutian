@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><title>拾色器</title>
+<style>
+body{background:#f8f9fd;color:#213054;font:15px system-ui;margin:0;min-height:100dvh;display:grid;place-items:center}
+main{width:88%;padding:18px 0}section{display:flex;height:clamp(130px,48vh,300px);border-radius:20px;overflow:hidden;box-shadow:0 8px 22px #26456d15}
+div{flex:1;display:grid;place-items:end center;transition:background .2s;padding-bottom:22px;font:clamp(10px,2.5vw,16px) monospace}
+header{display:flex;align-items:center;gap:12px;margin-bottom:24px}b{font:600 21px monospace}
+input,button{cursor:pointer}input{width:60px;height:46px;padding:0;border:0;background:none}
+button{margin-left:auto;border:none;background:#313867;color:white;font:inherit;border-radius:10px;padding:10px 16px}p{color:#52648c}
+</style>
+<main><header><input aria-label="主色" type="color" value="#5966e7"><b></b><button type="button">随机灵感</button></header>
+<section></section><p>点击左上角色块选取主色，拖选色值即可复制。</p></main>
+<script>
+const input=document.querySelector('input');
+function palette(){
+  const rgb=input.value.slice(1).match(/../g).map(v=>parseInt(v,16));
+  document.querySelector('b').textContent=input.value.toUpperCase();
+  const blocks=[.8,.44,0,-.26,-.52].map(f=>{
+    const color=rgb.map(v=>Math.round(v*(1-Math.abs(f))+255*Math.max(f,0)));
+    const div=document.createElement('div');
+    const hex=`#${color.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase()}`;
+    div.style.background=hex;div.style.color=color[0]*.3+color[1]*.59+color[2]*.11>155?'#15213b':'white';
+    div.textContent=hex;return div;
+  });
+  document.querySelector('section').replaceChildren(...blocks);
+}
+input.oninput=palette;
+document.querySelector('button').onclick=()=>{input.value=`#${Math.floor(Math.random()*16777216).toString(16).padStart(6,'0')}`;palette()};
+palette();
+</script></html>
