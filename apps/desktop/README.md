@@ -59,7 +59,10 @@ pnpm dev:desktop
 
 ### GitHub 构建与发布
 
-在 [Actions → Desktop packages](https://github.com/wonbooo/hutian/actions/workflows/desktop-packages.yml) 选择 **Run workflow**。[工作流](../../.github/workflows/desktop-packages.yml) 在 Windows、macOS 和 Linux 各自的 x64 和 ARM64 运行器上构建。macOS 发行包由 GitHub 的 Mac 运行器生成，使用 `hdiutil`、`lipo` 和 `codesign` 检查镜像、架构和签名。
+在 [Actions → Desktop packages](https://github.com/wonbooo/hutian/actions/workflows/desktop-packages.yml) 选择 **Run workflow**。[工作流](../../.github/workflows/desktop-packages.yml) 默认在 Windows、macOS 和 Linux 各自的 x64 和 ARM64 运行器上构建。macOS 发行包由 GitHub 的 Mac 运行器生成，使用 `hdiutil`、`lipo` 和 `codesign` 检查镜像、架构和签名。
+
+Apple Silicon 构建默认使用 `macos-26`。如果 GitHub 因 ARM64 机器不足取消任务，可勾选 `mac_arm64_on_intel` 重新运行，命令行追加 `-f mac_arm64_on_intel=true`。此时 GitHub Intel Mac 仍会生成 ARM64 的 DMG 和 ZIP，工作流按目标架构验证可执行文件。
+
 1. 选择 `main`。打包地址依次取 `web_url` 输入、仓库变量 `HUTIAN_DESKTOP_URL`、`http://localhost:3000`。此地址会出现在公开的版本说明中。
 2. 默认使用 macOS 临时签名。要启用 `sign_mac`，先在仓库 Secrets 配置 `CSC_LINK`、`CSC_KEY_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD` 和 `APPLE_TEAM_ID`。签名和公证失败会阻止发布。
 3. 默认只生成 Actions Artifacts。要发布到 [Releases](https://github.com/wonbooo/hutian/releases)，先更新 `apps/desktop/package.json` 的版本号并推送到 `main`，再勾选 `publish`。六个构建任务均成功后，发布任务会校验十份安装包及其 SHA-256，生成 `SHA256SUMS`，在本次提交创建对应的 `vX.Y.Z` 标签和下载页。若 `main` 已有更新或标签已存在，流程会停止，已有版本会保留。

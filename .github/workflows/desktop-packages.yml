@@ -7,6 +7,10 @@ on:
         description: Web 地址，留空使用仓库变量 HUTIAN_DESKTOP_URL 或 http://localhost:3000
         required: false
         type: string
+      mac_arm64_on_intel:
+        description: Apple Silicon 机器排队超时时，改用 GitHub Intel Mac 构建 ARM64 包
+        type: boolean
+        default: false
       sign_mac:
         description: 使用仓库 Secrets 中的 Apple Developer ID 签名并公证
         type: boolean
@@ -40,7 +44,9 @@ jobs:
           - { platform: linux, arch: x64, runner: ubuntu-24.04 }
           - { platform: linux, arch: arm64, runner: ubuntu-24.04-arm }
           - { platform: mac, arch: x64, runner: macos-15-intel }
-          - { platform: mac, arch: arm64, runner: macos-15 }
+          - platform: mac
+            arch: arm64
+            runner: ${{ inputs.mac_arm64_on_intel && 'macos-15-intel' || 'macos-26' }}
     env:
       npm_config_electron_mirror: https://github.com/electron/electron/releases/download/
       ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
@@ -61,7 +67,7 @@ jobs:
           pnpm --filter @hutian/desktop install --frozen-lockfile
           pnpm --filter @hutian/desktop typecheck
           pnpm --filter @hutian/desktop test
-      - name: Build on native runner
+      - name: Build desktop packages
         if: matrix.platform != 'mac' || !inputs.sign_mac
         run: pnpm dist:desktop "--$TARGET_ARCH"
       - name: Sign and notarize on macOS
@@ -122,7 +128,10 @@ jobs:
           ditto -x -k ./*.zip "$RUNNER_TEMP/unpacked"
           app="$RUNNER_TEMP/unpacked/壶天.app"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.hutian.app
-          lipo "$app/Contents/MacOS/壶天" -verify_arch "$(uname -m)"
+          expected="$TARGET_ARCH"
+          if [[ "$expected" == "x64" ]]; then expected=x86_64; fi
+          echo "Runner $(uname -m), target $expected, packaged $(lipo -archs "$app/Contents/MacOS/壶天")"
+          lipo "$app/Contents/MacOS/壶天" -verify_arch "$expected"
           codesign --verify --deep --strict --verbose=2 "$app"
           if [[ "$CHECK_NOTARIZATION" == "true" ]]; then xcrun stapler validate "$app"; fi
       - name: Upload packages and checksums
