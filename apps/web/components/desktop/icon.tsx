@@ -1,4 +1,5 @@
 import {
+  Bell,
   Bolt,
   Box,
   Cloud,
@@ -16,6 +17,7 @@ import {
   Terminal,
   Trash2,
   Type,
+  Workflow,
 } from "lucide-react";
 import { useId } from "react";
 import type { AppIcon } from "@/lib/market";
@@ -42,6 +44,8 @@ export function Brand() {
 }
 
 const symbols = {
+  flows: [Workflow, "violet"],
+  inbox: [Bell, "sky"],
   planet: [Orbit, "violet"],
   bolt: [Bolt, "peach"],
   cloud: [Cloud, "sky"],

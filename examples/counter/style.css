@@ -1,0 +1,17 @@
+body {
+  font: 18px system-ui;
+  text-align: center;
+  padding: 3em;
+  color: #123;
+}
+button {
+  background: #2652ba;
+  border: 0;
+  color: white;
+  border-radius: 1em;
+  padding: 1em;
+  margin: 0.5em;
+}
+output {
+  display: block;
+}

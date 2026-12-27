@@ -15,6 +15,9 @@ const freeLlmBase = serviceUrl
  * 校验失败时抛出，让进程在启动阶段就停下来，而不是带着空配置运行。
  */
 const envSchema = z.object({
+  HUTIAN_DATA_DIR: z.string().min(1).optional(),
+  HUTIAN_LOCAL_GATE: z.string().min(32).optional(),
+  HUTIAN_ADMINS: z.string().default(""),
   DATABASE_URL: z.union([
     z.url({ protocol: /^postgres(ql)?$/ }),
     z.string().regex(/^pglite:\/\/[a-z0-9_-]{1,40}$/),
@@ -61,6 +64,9 @@ const envSchema = z.object({
 });
 
 export const env = envSchema.parse({
+  HUTIAN_DATA_DIR: process.env.HUTIAN_DATA_DIR,
+  HUTIAN_LOCAL_GATE: process.env.HUTIAN_LOCAL_GATE,
+  HUTIAN_ADMINS: process.env.HUTIAN_ADMINS,
   DATABASE_URL: process.env.DATABASE_URL,
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
   BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,

@@ -1,0 +1,9 @@
+{
+  "name": "计数簿",
+  "description": "演示多文件打包与本机存储",
+  "version": "1.0.0",
+  "kind": "html",
+  "entry": "index.html",
+  "permissions": ["storage", "transfer"],
+  "files": ["style.css", "counter.js"]
+}

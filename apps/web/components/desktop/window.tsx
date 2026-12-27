@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { AppGlyph } from "./icon";
 import { useKeyboard } from "./keyboard";
 import { isZone, snapEdge, type Zone, zoneBounds, zoneNames } from "./layout";
+import { useDesktop } from "./state";
 import { type Bounds, defaultBounds, fitBounds, useWindows, type WindowState } from "./windows";
 
 function position(node: HTMLElement, bounds: Bounds) {
@@ -41,7 +42,8 @@ export function AppWindow({
     moved?: boolean;
     preview?: Zone;
   } | null>(null);
-  const { focus, minimize, maximize, close, pin, place, remember } = useWindows.getState();
+  const { requestClose: close, dirty } = useDesktop();
+  const { focus, minimize, maximize, pin, place, remember } = useWindows.getState();
   const { id } = item;
   const { label: shortcut, aria } = useKeyboard();
   useLayoutEffect(() => {
@@ -140,6 +142,15 @@ export function AppWindow({
         className="app-window window-preview pointer-events-none rounded-2xl border-2 border-blue-300 bg-blue-200/35 backdrop-blur-sm"
       />
       <section
+        onInputCapture={(e) => {
+          if (
+            e.target instanceof HTMLTextAreaElement ||
+            (id === "publish" && e.target instanceof HTMLInputElement) ||
+            (e.target instanceof HTMLElement && e.target.isContentEditable)
+          ) {
+            if (["publish", "devtoys", "powertoys", "flows"].includes(id)) dirty.current.add(id);
+          }
+        }}
         ref={ref}
         role="dialog"
         aria-label={name}

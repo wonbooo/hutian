@@ -15,6 +15,13 @@
       "when": 1798304371694,
       "tag": "0001_market_desktop",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798364744635,
+      "tag": "0002_workspace",
+      "breakpoints": true
     }
   ]
 }

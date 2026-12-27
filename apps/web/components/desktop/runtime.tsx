@@ -4,9 +4,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { CodeXml, ExternalLink, Globe, LoaderCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+import { PermissionPanel } from "@/components/market/grants";
 import { Button } from "@/components/ui/button";
 import { api, message, ServiceError } from "@/lib/client/api";
 import { sandboxDocument } from "@/lib/client/sandbox";
+import { callSchema, granted, grants, injectSdk, invokeStorage, namespace } from "@/lib/client/sdk";
 import { getPackage } from "@/lib/client/storage";
 import type { CatalogApp, Release } from "@/lib/market";
 import { type NodeCall, type NodeResponse, nodeCall } from "@/lib/validation/runtime";
@@ -44,7 +46,85 @@ function HtmlApp({ name, id, release }: InstalledProps) {
   const {
     data: { viewer },
   } = useDesktop();
+  const { open, notify, data } = useDesktop();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [token] = useState(() => crypto.randomUUID());
+  const last = useRef(0);
+  useEffect(() => {
+    function receive(e: MessageEvent) {
+      const port = e.ports[0];
+      if (
+        !port ||
+        e.source !== frame.current?.contentWindow ||
+        e.origin !== "null" ||
+        e.data?.channel !== "hutian-sdk" ||
+        e.data.token !== token
+      )
+        return;
+      try {
+        const call = callSchema.parse(e.data.call);
+        const permission =
+          call.method === "send" ? "transfer" : call.method === "notify" ? "notify" : "storage";
+        if (
+          !release.permissions?.includes(permission) ||
+          !granted(grants(viewer.id, id, release), permission)
+        )
+          throw Error("请先在应用顶部授权");
+        let result: string | boolean | null = true;
+        if (call.method === "send" || call.method === "notify") {
+          if (Date.now() - last.current < 1500) throw Error("请求太频繁");
+          last.current = Date.now();
+          if (call.method === "notify") notify(`${name} · ${call.value}`, id);
+          else {
+            if (
+              call.target !== "flows" &&
+              !data.apps.some(
+                (app) => app.id === call.target && app.installed && !app.installed.removed,
+              )
+            )
+              throw Error("请先安装目标应用");
+            if (
+              !window.confirm(
+                name +
+                  " 请求发送文本至 " +
+                  call.target +
+                  "，不会自动发送给模型。\n" +
+                  call.value.slice(0, 180),
+              )
+            )
+              throw Error("已取消");
+            if (call.target === "freellm")
+              open("freellm", {
+                assistantDraft: { source: name, question: call.value.slice(0, 3000) },
+              });
+            else if (call.target === "flows") open("flows", { text: call.value });
+            else
+              open("devtoys", {
+                section: "text",
+                localInput: {
+                  file: new File([call.value], "transfer.txt", { type: "text/plain" }),
+                  text: call.value,
+                },
+              });
+          }
+        } else
+          result = invokeStorage(
+            namespace(viewer.id, id),
+            call.key,
+            call.method === "get" ? undefined : call.value,
+          );
+        port.postMessage({ value: result });
+      } catch (error) {
+        port.postMessage({ error: message(error) });
+      } finally {
+        port.close();
+      }
+    }
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [data.apps, viewer.id, name, id, notify, open, release, token]);
   const pkg = useQuery({
+    networkMode: "always",
     queryKey: ["package", viewer.id, id, release.digest],
     queryFn: async () =>
       new TextDecoder("utf-8", { fatal: true }).decode(await getPackage(viewer.id, id, release)),
@@ -55,14 +135,18 @@ function HtmlApp({ name, id, release }: InstalledProps) {
   if (pkg.isPending) return <Waiting text="正在校验软件包…" />;
   if (pkg.isError) return <Failure text={message(pkg.error)} retry={() => void pkg.refetch()} />;
   return (
-    <iframe
-      title={name}
-      referrerPolicy="no-referrer"
-      sandbox="allow-scripts"
-      allow={allow}
-      className="block size-full border-0 bg-white"
-      srcDoc={sandboxDocument(pkg.data)}
-    />
+    <div className="flex h-full flex-col">
+      <PermissionPanel id={id} release={release} />
+      <iframe
+        ref={frame}
+        title={name}
+        referrerPolicy="no-referrer"
+        sandbox="allow-scripts"
+        allow={allow}
+        className="block size-full border-0 bg-white"
+        srcDoc={sandboxDocument((release.permissions?.length ? injectSdk(token) : "") + pkg.data)}
+      />
+    </div>
   );
 }
 
@@ -121,6 +205,7 @@ function NodeApp({
   const version = release.version;
   const [stopped, setStopped] = useState("");
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const { open } = useDesktop();
   const enabled = viewer.canRunNode;
   const page = useQuery({
     queryKey: ["runtime", viewer.id, id, version, session],
@@ -183,7 +268,11 @@ function NodeApp({
 
   if (!enabled)
     return (
-      <Failure text="此应用需要 Node.js 容器。请在设置中查看当前账号的运行权限，或注册已部署的服务网址。" />
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-hint">
+        <ShieldCheck />
+        <p>此应用需要 Node.js 容器。请在设置中查看当前账号的运行权限，或注册已部署的服务网址。</p>
+        <Button onClick={() => open("settings", { section: "runtime" })}>检测运行环境</Button>
+      </div>
     );
   if (page.isPending) return <Waiting text="正在启动独立的 Node.js 容器…" />;
   if (page.isError || stopped)

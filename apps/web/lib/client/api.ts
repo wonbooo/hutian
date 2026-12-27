@@ -1,3 +1,8 @@
+import type { HubInput } from "@/lib/hub";
+export function hub<T>(viewer: string, input: HubInput) {
+  return api<T>("hub", input, viewer);
+}
+
 import type { DesktopState } from "@/lib/market";
 import type { DesktopAction, PublishInput } from "@/lib/validation/market";
 

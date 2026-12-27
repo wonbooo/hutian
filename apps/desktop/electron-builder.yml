@@ -4,7 +4,7 @@ copyright: Copyright © 壶天
 artifactName: "hutian-${version}-${os}-${arch}.${ext}"
 icon: src/main/hutian.png
 
-# 保持 Electron 壳独立，Web 服务、配置和测试不进入安装包。
+# Web 独立服务由 dist.mjs 复制到 resources，密钥和用户数据不参与打包。
 files:
   - out/**
   - package.json

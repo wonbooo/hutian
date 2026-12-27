@@ -1,3 +1,4 @@
+import { searchMatch } from "./search";
 export const categories = ["效率", "创意", "工具", "生活", "开发"] as const;
 export const publishIcons = [
   "planet",
@@ -23,6 +24,8 @@ export const systemApps = {
   launchpad: { name: "星图", description: "浏览所有应用" },
   publish: { name: "发布中心", description: "注册服务与上架软件" },
   settings: { name: "设置", description: "桌面外观与账号" },
+  flows: { name: "工作流", description: "编排、分享与安装自动化流程" },
+  inbox: { name: "通知中心", description: "查看消息和更新" },
   trash: { name: "归墟", description: "恢复已移除的应用" },
 } as const;
 export type SystemAppId = keyof typeof systemApps;
@@ -48,7 +51,10 @@ export type AppKind = keyof typeof kinds;
 export type AppCategory = (typeof categories)[number];
 export type Wallpaper = (typeof wallpapers)[number];
 
+export const permissions = ["storage", "notify", "transfer"] as const;
+export type Permission = (typeof permissions)[number];
 export type Release = {
+  permissions?: Permission[];
   version: string;
   url: string | null;
   format: "html" | "cjs" | "mjs" | null;
@@ -66,12 +72,21 @@ export type CatalogApp = {
   owned: boolean;
   official: boolean;
   listed: boolean;
+  review?: string;
   isPublic: boolean;
   latest: Release;
   installed: (Release & { position: number; removed: boolean; pinned: boolean }) | null;
 };
 export type DesktopState = {
-  viewer: { id: string; name: string; guest: boolean; canPublish: boolean; canRunNode: boolean };
+  viewer: {
+    id: string;
+    name: string;
+    guest: boolean;
+    canPublish: boolean;
+    canRunNode: boolean;
+    admin?: boolean;
+    moderated?: boolean;
+  };
   wallpaper: Wallpaper;
   revision: number;
   apps: CatalogApp[];
@@ -104,12 +119,9 @@ export function matches(
   app: Pick<CatalogApp, "name" | "description" | "kind" | "category" | "author">,
   term: string,
 ) {
-  const text = [app.name, app.description, app.category, app.author, kinds[app.kind]]
-    .join(" ")
-    .toLowerCase();
-  return term
-    .toLowerCase()
-    .trim()
-    .split(/\s+/)
-    .every((word) => text.includes(word));
+  return searchMatch(
+    app.name,
+    [app.description, app.category, app.author, kinds[app.kind]].join(" "),
+    term,
+  );
 }

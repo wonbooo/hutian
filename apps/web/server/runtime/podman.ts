@@ -13,7 +13,7 @@ const connection = env.HUTIAN_PODMAN_CONNECTION
   : [];
 const exec = promisify(execFile);
 
-async function checkEngine() {
+export async function checkEngine() {
   try {
     const { stdout } = await exec(
       "podman",

@@ -1,6 +1,6 @@
 {
   "name": "hutian",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.9",
@@ -22,7 +22,10 @@
     "lint": "biome check . && pnpm -r lint",
     "format": "biome check --write .",
     "test": "pnpm -r test",
+    "smoke:desktop": "node scripts/smoke-desktop.mjs",
+    "soak": "pnpm --filter @hutian/web exec playwright test e2e/stability.spec.ts",
     "e2e": "pnpm --filter @hutian/web e2e",
+    "pack:app": "node scripts/pack-app.mjs",
     "pack:node": "node scripts/pack-node.mjs",
     "setup:local": "node scripts/setup-local.mjs",
     "freellm:up": "node scripts/freellm.mjs up",

@@ -1,5 +1,7 @@
 import { suites, type ToolboxId } from "./catalog";
 
+export const profileKey = (id: string) => `hutian:profile:${id}`;
+export const flowKey = (id: string) => `hutian:flows:${id}`;
 export const starKey = (viewer: string, suite: ToolboxId) => `hutian:tools:${viewer}:${suite}`;
 export const conversationKey = (viewer: string) => `hutian:freellm:${viewer}`;
 export const shortcutKey = (viewer: string) => `hutian:shortcuts:${viewer}`;
@@ -9,6 +11,8 @@ export const workspaceKey = (viewer: string) => `hutian:workspace:${viewer}`;
 export function transferToolPreferences(previous: string, next: string) {
   if (previous === next) return;
   const keys = [
+    profileKey,
+    flowKey,
     workspaceKey,
     shortcutKey,
     conversationKey,

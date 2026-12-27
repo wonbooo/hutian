@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { categories, publishIcons, wallpapers } from "@/lib/market";
+import { categories, permissions, publishIcons, wallpapers } from "@/lib/market";
 
 export const maxPackageBytes = 1024 * 1024;
 
@@ -48,11 +48,14 @@ export const publishSchema = z
     url: z.string(),
     filename: z.string().max(255),
     content: safeText,
+    permissions: z.array(z.enum(permissions)).max(3).optional(),
   })
   .strict()
   .superRefine((input, ctx) => {
     const issue = (field: string, message: string) =>
       ctx.addIssue({ code: "custom", path: [field], message });
+    if (input.kind !== "html" && input.permissions?.length)
+      issue("permissions", "仅 HTML 应用支持 SDK 权限");
     if (input.kind === "service") {
       const parsed = serviceUrl.safeParse(input.url);
       if (!parsed.success) issue("url", parsed.error.issues[0]?.message ?? "网址无效");
@@ -82,6 +85,7 @@ const target = { id: appId };
 export const desktopAction = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("install"),
+    rollback: z.boolean().optional(),
     ...target,
     version,
     digest: z.string().regex(/^[a-f0-9]{64}$/),

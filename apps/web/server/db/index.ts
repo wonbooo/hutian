@@ -24,7 +24,8 @@ async function connect(): Promise<Database> {
   const directory =
     env.DATABASE_URL === "pglite://memory"
       ? undefined
-      : join(process.cwd(), ".hutian", env.DATABASE_URL.slice("pglite://".length));
+      : (env.HUTIAN_DATA_DIR ??
+        join(process.cwd(), ".hutian", env.DATABASE_URL.slice("pglite://".length)));
   if (directory) await mkdir(directory, { recursive: true });
   const client = await PGlite.create(directory);
   const db = embedded.drizzle({ client, schema });

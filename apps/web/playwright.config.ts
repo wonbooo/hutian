@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 // 端到端用全新数据库和独立端口，避免测试用户与测试发布进入日常开发环境。
-const baseURL = "http://localhost:3188";
+const port = Number(process.env.HUTIAN_E2E_PORT ?? 3188);
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("无效的测试端口");
+const baseURL = `http://localhost:${port}`;
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,
@@ -22,8 +24,8 @@ export default defineConfig({
   webServer: {
     command:
       process.env.HUTIAN_E2E_PRODUCTION === "1"
-        ? "pnpm exec next start --hostname localhost --port 3188"
-        : "pnpm exec next dev --hostname localhost --port 3188",
+        ? `pnpm exec next start --hostname localhost --port ${port}`
+        : `pnpm exec next dev --hostname localhost --port ${port}`,
     url: baseURL,
     reuseExistingServer: false,
     timeout: 90000,

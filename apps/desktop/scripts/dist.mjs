@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { basename } from "node:path";
 import { loadEnv } from "vite";
 import { checksumLine } from "./artifacts.mjs";
+import { buildService, copyRuntime } from "./local-service.mjs";
 import { desktopUrl, macSigning, packagePlan } from "./packaging.mjs";
 
 /**
@@ -31,6 +32,7 @@ async function dist() {
   process.env.MAIN_VITE_HUTIAN_WEB_URL = url;
   process.env.RENDERER_VITE_HUTIAN_WEB_URL = url;
   console.log(`壶天 · ${plan.platform} · ${plan.architectures.join(" / ")} · ${url}`);
+  const service = await buildService();
   const { build } = await import("electron-vite");
   await build();
 
@@ -42,6 +44,14 @@ async function dist() {
     publish: "never",
     config: {
       extends: "./electron-builder.yml",
+      extraResources: [service],
+      afterPack: async ({ packager, appOutDir }) =>
+        copyRuntime(service.from, packager.getResourcesDir(appOutDir)),
+      publish: {
+        provider: "generic",
+        url: "https://github.com/wonbooo/hutian/releases/latest/download/",
+      },
+      ...(plan.platform === "win" && process.env.WIN_CSC_LINK ? { forceCodeSigning: true } : {}),
       // pnpm 扁平布局会把 Electron 安装到仓库根目录。
       electronVersion: createRequire(import.meta.url)("electron/package.json").version,
       ...signing,

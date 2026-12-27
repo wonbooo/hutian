@@ -1,8 +1,9 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
+  Cloud,
   CodeXml,
   Image as ImageIcon,
   Keyboard,
@@ -13,14 +14,17 @@ import {
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
+import { Admin } from "@/components/market/community";
 import { Button } from "@/components/ui/button";
-import { api, message, ServiceError } from "@/lib/client/api";
+import { api, hub, message, ServiceError } from "@/lib/client/api";
 import { transferFiles } from "@/lib/client/storage";
+import type { Diagnostic } from "@/lib/hub";
 import { type Wallpaper, wallpapers } from "@/lib/market";
 import { transferToolPreferences } from "@/lib/tools/preferences";
 import { cn } from "@/lib/utils";
 import { loginSchema } from "@/lib/validation/market";
 import { useKeyboard } from "./keyboard";
+import { Manage } from "./manage";
 import { ShortcutPanel } from "./shortcut-panel";
 import { forgetDesktop, sessionChannel, useDesktop } from "./state";
 
@@ -29,16 +33,22 @@ const sections = [
   { id: "appearance", name: "桌面外观", Icon: ImageIcon },
   { id: "shortcuts", name: "快捷键", Icon: Keyboard },
   { id: "account", name: "我的账号", Icon: UserRound },
+  { id: "manage", name: "同步与备份", Icon: Cloud },
   { id: "runtime", name: "运行环境", Icon: CodeXml },
 ];
 
 export function Settings({ initial }: { initial?: string }) {
-  const { data, busy, change } = useDesktop();
+  const { data, busy, change, profile, update } = useDesktop();
   const { label } = useKeyboard();
   const [section, setSection] = useState(initial ?? "appearance");
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b px-1 py-2 @md:px-3 @md:py-3">
+        {data.viewer.admin && (
+          <Button variant="outline" onClick={() => setSection("admin")}>
+            审核后台
+          </Button>
+        )}
         {sections.map(({ id, name, Icon }) => (
           <button
             type="button"
@@ -61,7 +71,11 @@ export function Settings({ initial }: { initial?: string }) {
           section === "shortcuts" ? "p-3 @md:p-5" : "p-5 @md:p-7",
         )}
       >
-        {section === "shortcuts" ? (
+        {section === "manage" ? (
+          <Manage />
+        ) : section === "admin" && data.viewer.admin ? (
+          <Admin />
+        ) : section === "shortcuts" ? (
           <ShortcutPanel />
         ) : section === "account" ? (
           <Account />
@@ -69,6 +83,44 @@ export function Settings({ initial }: { initial?: string }) {
           <Runtime />
         ) : (
           <>
+            <h3 className="mb-3 font-semibold">主题</h3>
+            <div className="flex gap-2 mb-4">
+              {(["light", "dark", "auto"] as const).map((theme, i) => (
+                <Button
+                  key={theme}
+                  aria-pressed={profile.theme === theme}
+                  variant={profile.theme === theme ? "default" : "outline"}
+                  onClick={() => update({ theme })}
+                >
+                  {["浅色", "深色", "跟随系统"][i]}
+                </Button>
+              ))}
+            </div>
+            <h3 className="mb-3 font-semibold">多桌面</h3>
+            <div className="mb-3 grid grid-cols-3 gap-2">
+              {profile.names.map((name, i) => (
+                <Button
+                  key={i.toString() + name}
+                  variant="outline"
+                  title="重命名桌面"
+                  onClick={() => {
+                    const next = prompt("桌面名称", name);
+                    if (next)
+                      update({ names: profile.names.map((old, j) => (j === i ? next : old)) });
+                  }}
+                >
+                  <span className="truncate">{name} · 改名</span>
+                </Button>
+              ))}
+            </div>
+            <label className="mb-5 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={profile.resume}
+                onChange={(e) => update({ resume: e.target.checked })}
+              />
+              启动时恢复窗口布局（在线服务与容器除外）
+            </label>
             <h3 className="mb-4 font-semibold">选择壁纸</h3>
             <div className="grid grid-cols-2 gap-4 @md:grid-cols-3">
               {wallpapers.map((wall) => (
@@ -135,6 +187,11 @@ export function Settings({ initial }: { initial?: string }) {
 
 function Runtime() {
   const { data, open } = useDesktop();
+  const probe = useQuery({
+    queryKey: ["probe", data.viewer.id],
+    queryFn: () => hub<Diagnostic>(data.viewer.id, { action: "runtime" }),
+    retry: false,
+  });
   return (
     <div className="space-y-4 text-sm leading-6 text-hint">
       <h3 className="font-semibold text-ink">当前账号的权限</h3>
@@ -150,6 +207,28 @@ function Runtime() {
           </div>
         ))}
       </div>
+      <div className="rounded-xl bg-breeze p-4">
+        <h3 className="font-semibold text-ink">运行检测</h3>
+        {probe.data && (
+          <>
+            <p>Podman · {probe.data.node}</p>
+            <p>FreeLLM · {probe.data.assistant}</p>
+          </>
+        )}
+        {probe.error && <p>{message(probe.error)}</p>}
+        <Button
+          variant="outline"
+          className="mt-2"
+          disabled={probe.isFetching}
+          onClick={() => void probe.refetch()}
+        >
+          {probe.isFetching ? "检测中…" : "重新检测"}
+        </Button>
+      </div>
+      <p>
+        桌面客户端可通过系统托盘启用全局快捷键。Ctrl / ⌘ + Alt + 空格打开搜索，A 呼出助手，N
+        打开札记。
+      </p>
       <p>已部署的网页服务可以直接注册网址。自包含 HTML 应用在受限的网页窗口内打开。</p>
       <p>
         Node.js 需要服务器启用非特权 Podman。请上传已打包的单文件 HTTP 服务，监听 3000

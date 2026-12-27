@@ -99,6 +99,11 @@ test("桌面搜索直达、粘贴推荐、工具切换、收藏与仅本机处�
   await button(win, "返回工具主页").click();
   await expect(win.getByRole("heading", { name: "我的收藏" })).toBeVisible();
   await button(win, "关闭开发工具箱").click();
+  await expect(dialog(page, "关闭「开发工具箱」？")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(win).toBeVisible();
+  await button(win, "关闭开发工具箱").click();
+  await button(dialog(page, "关闭「开发工具箱」？"), "关闭窗口").click();
   await page.reload();
   await expect(desk(page)).toBeVisible({ timeout: 20000 });
   await button(desk(page), "开发工具箱").click();

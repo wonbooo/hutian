@@ -11,6 +11,10 @@ on:
         description: Apple Silicon 机器排队超时时，改用 GitHub Intel Mac 构建 ARM64 包
         type: boolean
         default: false
+      sign_win:
+        description: 使用仓库 Secrets 中的 Windows 证书签名
+        type: boolean
+        default: false
       sign_mac:
         description: 使用仓库 Secrets 中的 Apple Developer ID 签名并公证
         type: boolean
@@ -64,12 +68,20 @@ jobs:
           cache: true
       - name: Check desktop
         run: |
-          pnpm --filter @hutian/desktop install --frozen-lockfile
+          pnpm install --frozen-lockfile
           pnpm --filter @hutian/desktop typecheck
           pnpm --filter @hutian/desktop test
       - name: Build desktop packages
-        if: matrix.platform != 'mac' || !inputs.sign_mac
+        if: (matrix.platform != 'mac' || !inputs.sign_mac) && (matrix.platform != 'win' || !inputs.sign_win)
         run: pnpm dist:desktop "--$TARGET_ARCH"
+      - name: Sign Windows binaries
+        if: matrix.platform == 'win' && inputs.sign_win
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          : "${WIN_CSC_LINK:?missing WIN_CSC_LINK}" "${WIN_CSC_KEY_PASSWORD:?missing WIN_CSC_KEY_PASSWORD}"
+          pnpm dist:desktop:win "--$TARGET_ARCH"
       - name: Sign and notarize on macOS
         if: matrix.platform == 'mac' && inputs.sign_mac
         env:
@@ -87,12 +99,19 @@ jobs:
         if: matrix.platform == 'win'
         working-directory: apps/desktop/dist
         shell: pwsh
+        env:
+          VERIFY_WINDOWS: ${{ inputs.sign_win }}
         run: |
           $installer = Get-Item "hutian-*-win-$env:TARGET_ARCH.exe"
           $checksum = (Get-Content -Raw -LiteralPath "$($installer.FullName).sha256").Trim()
           $digest = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
           if ($checksum -ne "$digest  $($installer.Name)") { throw "Installer checksum mismatch" }
           $exe = Get-Item 'win*-unpacked/壶天.exe'
+          if ($env:VERIFY_WINDOWS -eq "true") {
+            foreach ($file in @($installer, $exe)) {
+              if ((Get-AuthenticodeSignature -LiteralPath $file.FullName).Status -ne 'Valid') { throw "Signature missing or invalid" }
+            }
+          }
           $binary = [System.IO.BinaryReader]::new($exe.OpenRead())
           try {
             $binary.BaseStream.Position = 0x3c
@@ -173,6 +192,7 @@ jobs:
           digest-mismatch: error
       - name: Check every installer and prepare download links
         env:
+          SIGN_WIN: ${{ inputs.sign_win }}
           SIGN_MAC: ${{ inputs.sign_mac }}
         run: node apps/desktop/scripts/prepare-release.mjs packages
       - name: Create release for this commit
@@ -193,5 +213,5 @@ jobs:
           fi
           gh release create "$tag" --target "$GITHUB_SHA" --latest \
             --title "壶天 $tag" --notes-file release-notes.md \
-            packages/*.{exe,dmg,zip,AppImage,deb} packages/SHA256SUMS
+            packages/*.{exe,dmg,zip,AppImage,deb} packages/latest-*.yml packages/SHA256SUMS
           gh release view "$tag" --json url --jq '.url' >> "$GITHUB_STEP_SUMMARY"

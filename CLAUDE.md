@@ -8,7 +8,7 @@
 
 服务端与桌面端分离：
 - `apps/web` 是 Next.js 服务，部署在服务器上，持有数据库、认证和全部业务逻辑。
-- `apps/desktop` 是 Electron 壳，只负责开一个系统窗口加载 `apps/web` 的地址。它不打包 Next.js 的构建产物，也不持有任何业务数据。
+- `apps/desktop` 管理窗口、快捷键、更新与连接。安装包可启动独立的 Next 服务进程，也可连接已部署的团队服务。数据库始终由服务端持有。
 
 Next.js 的 App Router 依赖 Node 服务端运行时，Electron 的渲染进程是纯浏览器环境，两者不能合并进同一个应用，所以仓库使用 pnpm workspace。
 
@@ -30,7 +30,7 @@ Next.js 的 App Router 依赖 Node 服务端运行时，Electron 的渲染进程
 | 测试       | Vitest + Testing Library + Playwright | 单测与端到端                                       |
 | 代码检查   | ESLint + Biome                        | Biome 负责格式化，ESLint 复用 `eslint-config-next` |
 | 桌面壳     | Electron                              | 经 electron-vite 构建，electron-builder 打包       |
-| 自动更新   | electron-updater                      | 发布源留空，接入时再配置                           |
+| 自动更新   | electron-updater                      | GitHub Releases 分平台与架构更新                   |
 
 版本号以项目锁定时的最新稳定版为准。上表给出的是编写本文档时的主版本，升级主版本前先确认本文档是否需要同步修改。
 
@@ -109,15 +109,13 @@ node-linker=hoisted
 - Electron 45 的 npm 包不再自带安装脚本，二进制由 `apps/desktop` 的 `postinstall` 调用 `install-electron` 下载。二进制文件来自 GitHub Releases，`.npmrc` 里的 `electron_mirror` 提供镜像。
 - `package.json` 的 `main` 字段指向 `./out/main/index.js`。
 - 打包用 electron-builder，配置在 `apps/desktop/electron-builder.yml`。Windows 产出 NSIS 安装包，macOS 产出 dmg，Linux 产出 AppImage。
-- 代码签名和自动更新的发布源从环境变量读取。没有配置时跳过签名、不做发布，保证没有证书也能打出安装包。接入发布渠道属于后续工作，不在初始化范围内。
+- GitHub Actions 按需启用 Windows 签名及 Apple Developer ID 签名和公证。更新索引在发布时生成，私钥和证书只通过构建环境提供。
 
-### 窗口只加载远程页面
+### 连接页和工作空间
 
-- 渲染进程没有自己的界面。`src/renderer/index.html` 里的脚本在加载时把窗口跳转到页面地址。
-- 页面地址在构建时从 `apps/desktop/.env` 注入，两个变量必须填同一个地址：`MAIN_VITE_HUTIAN_WEB_URL` 给主进程（拼出导航白名单），`RENDERER_VITE_HUTIAN_WEB_URL` 给渲染进程（跳转目标）。都没设置时开发环境用 `http://localhost:3000`，打包后的应用启动时会直接报错，不会静默打开空白窗口。
-- 运行时可以用 `HUTIAN_WEB_URL` 覆盖主进程的取值，仅供调试，不影响渲染进程的跳转目标。
+- 首次启动显示本地连接页。用户选择独立服务或团队地址后保存选择，托盘可切换。开发环境默认连接 `http://localhost:3000`。调试变量 `HUTIAN_WEB_URL` 可覆盖连接目标。
 - 这个包刻意不声明 `"type": "module"`：沙箱化的 preload 不支持 ESM，electron-vite 只有在这种情况下才产出与代码路径一致的 `out/main/index.js` 和 `out/preload/index.js`。改回去之前先确认 preload 与主进程的路径都同步改了。
-- 因为渲染的是另一个源的页面，preload 脚本不会运行在那个页面里，桌面端也不通过 IPC 向页面暴露任何能力。preload 只保留空入口，供以后需要时扩展。
+- preload 只为本地连接页提供受限操作，主进程校验发送方。业务页面只接收全局快捷键事件，不向页面提供 Node.js 或通用 IPC 接口。
 
 ### 安全
 

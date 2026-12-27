@@ -59,7 +59,7 @@ export function snapEdge(x: number, y: number, width: number, height: number): Z
 }
 
 const dimension = z.number().min(0).max(100000);
-const savedWindow = z.object({
+export const savedWindow = z.object({
   id: z.string().min(1).max(100),
   full: z.boolean(),
   pinned: z.boolean(),

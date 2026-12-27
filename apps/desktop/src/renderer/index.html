@@ -1,10 +1,17 @@
 <!doctype html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; base-uri 'none'" />
-    <title>壶天</title>
-    <script type="module" src="./redirect.js"></script>
-  </head>
-  <body></body>
-</html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>壶天 · 选择工作空间</title>
+<link rel="stylesheet" href="./welcome.css">
+</head><body><main>
+<div class="brand">壶天　/　工作空间</div>
+<h1>从哪里开始？</h1>
+<p>选择本机独立使用，或连接团队已经部署的服务。下次会自动进入，随时可从托盘切换。</p>
+<button type="button" id="local">在这台电脑上使用 <span>自动启动本机服务和数据库，无需安装开发环境</span></button>
+<div class="line">或连接服务器</div>
+<label for="url">壶天服务器地址</label>
+<input id="url" placeholder="https://hutian.example.com" type="url" autocomplete="off">
+<footer><button type="button" id="check">测试连接</button><button type="button" id="connect">连接并进入</button></footer>
+<div role="status" aria-live="polite" id="status"></div>
+</main><script type="module" src="./redirect.ts"></script></body></html>

@@ -688,6 +688,69 @@ export default function FreeLlm({ item }: { item: WindowState }) {
               }}
               className="mx-auto max-w-3xl rounded-[20px] border border-slate-200 bg-white p-2 shadow-sm transition focus-within:border-teal-400 focus-within:ring-3 focus-within:ring-teal-500/10"
             >
+              <div className="flex flex-wrap items-center gap-3 px-2 text-xs text-hint">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    propose(
+                      "请生成一个完整的单文件 HTML 应用，只输出 html 代码块。内嵌 CSS 和 JS，禁止外部请求。需求如下\n" +
+                        getValues("question"),
+                    )
+                  }
+                >
+                  生成应用
+                </button>
+                <label className="cursor-pointer">
+                  文本或图片
+                  <input
+                    type="file"
+                    className="sr-only"
+                    disabled={pending}
+                    accept="text/*,.json,.md,.csv,image/png,image/jpeg,image/webp"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      if (file.type.startsWith("image/")) {
+                        if (
+                          !data.apps.some(
+                            (a) => a.id === "powertoys" && a.installed && !a.installed.removed,
+                          )
+                        ) {
+                          open("market", { detail: "powertoys" });
+                          return;
+                        }
+                        open("powertoys", { section: "ocr", localInput: { file } });
+                        notify("识别完成后，点击「问助手」检查文字再发送。");
+                        return;
+                      }
+                      if (file.size > 64000) {
+                        notify("文件太大，请先摘选文本");
+                        return;
+                      }
+                      try {
+                        const text = await file.text();
+                        const next = `请处理文件 ${file.name} 的内容\n${text}`;
+                        if (next.length > maxQuestion) {
+                          notify("内容超过 4000 字，请先摘选文本");
+                          return;
+                        }
+                        propose(next);
+                      } catch {
+                        notify("文件读取失败", undefined, true);
+                      }
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => open("flows", { text: getValues("question") })}
+                >
+                  交给工作流
+                </button>
+              </div>
               <textarea
                 {...register("question")}
                 data-keyboard-focus=""

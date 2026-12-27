@@ -63,6 +63,7 @@ export function ViewInTools({ text, language = "markdown" }: { text: string; lan
   );
 }
 export const Answer = memo(function Answer({ text }: { text: string }) {
+  const { open } = useDesktop();
   return (
     <div className="min-w-0 space-y-2.5 text-sm leading-7 wrap-anywhere text-slate-800 [&_blockquote]:border-l-2 [&_blockquote]:border-teal-300 [&_blockquote]:pl-3 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_td]:border [&_td]:p-2 [&_th]:border [&_th]:bg-slate-50 [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-5">
       <ReactMarkdown
@@ -90,6 +91,15 @@ export const Answer = memo(function Answer({ text }: { text: string }) {
                 <div className="flex items-center gap-1 border-b border-slate-200 px-3 py-1 text-xs text-hint">
                   <CodeXml className="mr-1 size-4" />
                   <span className="mr-auto truncate">{language || "代码"}</span>
+                  {language === "html" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => open("publish", { section: "html", html: text })}
+                    >
+                      转到发布中心
+                    </Button>
+                  )}
                   <ViewInTools language={language} text={text} />
                   <CopyButton compact text={text} label="复制代码" />
                 </div>

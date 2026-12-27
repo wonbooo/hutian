@@ -107,6 +107,7 @@ export function KeepFile({
   } = useDesktop();
   const client = useQueryClient();
   const save = useMutation({
+    networkMode: "always",
     mutationFn: async () => {
       const blob = await produce();
       await addFile(viewer.id, new File([blob], name, { type: blob.type }));
@@ -316,6 +317,7 @@ function StorageMenu({
     data: { viewer },
   } = useDesktop();
   const files = useQuery({
+    networkMode: "always",
     queryKey: ["files", viewer.id],
     queryFn: () => listFiles(viewer.id),
     enabled: open,

@@ -17,11 +17,11 @@ const desktopPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  // Electron 壳加载的是这份服务的地址，不消费构建产物，
-  // 所以这里保持默认的服务端输出。
+  output: process.env.HUTIAN_BUNDLE === "1" ? "standalone" : undefined,
   reactStrictMode: true,
   // 资源接口按固定白名单读取，保证按 Next 追踪结果裁剪的生产部署也包含模型。
   outputFileTracingRoot: join(process.cwd(), "../.."),
+  outputFileTracingExcludes: { "/*": ["./.hutian/**/*", "./.env*", "./e2e/**/*"] },
   outputFileTracingIncludes: {
     "/api/tool-assets/*": [
       "../../node_modules/tesseract.js/dist/worker.min.js",

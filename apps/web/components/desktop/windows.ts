@@ -8,6 +8,8 @@ export type Bounds = { x: number; y: number; width: number; height: number };
 export type Intent = {
   section?: string;
   detail?: string;
+  html?: string;
+  text?: string;
   search?: string;
   localInput?: LocalInput;
   assistantDraft?: { source: string; question: string };

@@ -37,7 +37,23 @@ export async function withUser(
       !!env.HUTIAN_NODE_IMAGE &&
       ((local && env.HUTIAN_NODE_USERS === "local") ||
         (!guest && env.HUTIAN_NODE_USERS.split(",").includes(id)));
-    const response = await handler({ id, name, guest, canPublish, canRunNode }, session.session.id);
+    const admins = (env.HUTIAN_ADMINS ?? "")
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+    const admin = !guest && admins.includes(id);
+    const response = await handler(
+      {
+        id,
+        name,
+        guest,
+        canPublish: canPublish || admin,
+        canRunNode,
+        admin,
+        moderated: admins.length > 0,
+      },
+      session.session.id,
+    );
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (error) {

@@ -23,6 +23,7 @@
     "scripts/*.mjs",
     "src/main/**/*",
     "src/preload/**/*",
+    "src/renderer/**/*.ts",
     "src/shared/**/*"
   ]
 }

@@ -195,3 +195,42 @@ test("软移除保留文档，彻底删除仅清理本人的对应文档", async
   const rows = await db.select().from(schema.documents).where(eq(schema.documents.appId, "notes"));
   expect(rows.map((row) => row.userId)).toEqual([guest.id]);
 });
+
+test("开启审核后发布者不能自行恢复上架，其他用户不可取包", async () => {
+  const owner = { ...creator, moderated: true };
+  const id = await publish(db, owner, { ...example, name: "待审", isPublic: true });
+  expect((await find(owner, id)).review).toBe("pending");
+  await expect(act(owner, { action: "listing", id, listed: true })).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(readArtifact(db, reader.id, id, example.version)).rejects.toMatchObject({
+    status: 404,
+  });
+});
+test("回退只能选择曾公开过的版本，升级前的个人包不会泄露", async () => {
+  const input = { ...example, name: "历史回退" };
+  const id = await publish(db, creator, input);
+  const privateRelease = (await find(creator, id)).latest;
+  await publish(db, creator, {
+    ...input,
+    id,
+    version: "1.1.0",
+    isPublic: true,
+    permissions: ["storage"],
+  });
+  const first = (await find(reader, id)).latest;
+  await install(reader, id);
+  await publish(db, creator, { ...input, id, version: "1.2.0", isPublic: true });
+  await install(reader, id);
+  const rollback = (v: typeof first) =>
+    act(reader, { action: "install", id, rollback: true, version: v.version, digest: v.digest });
+  await expect(rollback(privateRelease)).rejects.toMatchObject({ status: 404 });
+  await expect(readArtifact(db, reader.id, id, privateRelease.version)).rejects.toMatchObject({
+    status: 404,
+  });
+  await rollback(first);
+  expect((await find(reader, id)).installed).toMatchObject({
+    version: "1.1.0",
+    permissions: ["storage"],
+  });
+});

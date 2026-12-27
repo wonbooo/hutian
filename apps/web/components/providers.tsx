@@ -9,10 +9,8 @@ export function Providers({ children }: { children: ReactNode }) {
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: {
-            staleTime: 30_000,
-            refetchOnWindowFocus: false,
-          },
+          mutations: { networkMode: "always" },
+          queries: { networkMode: "always", staleTime: 30_000, refetchOnWindowFocus: false },
         },
       }),
   );

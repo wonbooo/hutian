@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { desktopKey } from "@/lib/client/api";
 import { type CatalogApp, canUpdate, categories, formatBytes, kinds, matches } from "@/lib/market";
 import { cn } from "@/lib/utils";
+import { Community } from "./community";
 
 const sections = [
   { id: "discover", label: "发现", Icon: Compass },
@@ -51,12 +52,19 @@ export function Market({ intent }: { intent: Intent }) {
   const [section, setSection] = useState(intent.section ?? "discover");
   const [query, setQuery] = useState(intent.search ?? "");
   const [category, setCategory] = useState("全部");
+  const [source, setSource] = useState("所有来源");
   const [detail, setDetail] = useState(intent.detail);
   const [refreshing, setRefreshing] = useState(false);
   const selected = data.apps.find((app) => app.id === detail);
   const updates = data.apps.filter(canUpdate).length;
   const results = data.apps
     .filter((app) => {
+      if (
+        (source === "壶天官方" && !app.official) ||
+        (source === "社区发布" && (app.official || !app.isPublic)) ||
+        (source === "我的发布" && !app.owned)
+      )
+        return false;
       if (!matches(app, query) || (category !== "全部" && app.category !== category)) return false;
       if (section === "installed") return app.installed && !app.installed.removed;
       if (section === "updates") return canUpdate(app);
@@ -69,20 +77,21 @@ export function Market({ intent }: { intent: Intent }) {
     setSection(id);
     setQuery("");
     setCategory("全部");
+    setSource("所有来源");
     setDetail(undefined);
   }
   return (
     <div className="flex h-full flex-col bg-white @2xl:flex-row">
       <nav
         aria-label="坊市导航"
-        className="flex shrink-0 items-center gap-1 overflow-auto border-b bg-slate-50 px-3 py-2 @2xl:w-44 @2xl:flex-col @2xl:items-stretch @2xl:border-r @2xl:border-b-0 @2xl:py-5"
+        className="grid grid-cols-3 shrink-0 items-center gap-1 border-b bg-slate-50 px-2 py-2 @2xl:flex @2xl:w-44 @2xl:flex-col @2xl:items-stretch @2xl:border-r @2xl:border-b-0 @2xl:py-5"
       >
         {sections.map(({ id, label, Icon }) => (
           <button
             type="button"
             key={id}
             className={cn(
-              "flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm whitespace-nowrap text-slate-600 transition hover:bg-slate-200/60",
+              "flex shrink-0 justify-center @2xl:justify-start items-center gap-1 @2xl:gap-2.5 rounded-xl px-1 @2xl:px-3 py-2 text-left text-xs @2xl:text-sm whitespace-nowrap text-slate-600 transition hover:bg-slate-200/60",
               section === id && "bg-brand/10 font-medium text-brand hover:bg-brand/10",
               id === "installed" && "@2xl:mt-6",
             )}
@@ -100,7 +109,7 @@ export function Market({ intent }: { intent: Intent }) {
         <button
           type="button"
           onClick={() => open("publish")}
-          className="mt-auto flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-nowrap text-hint transition hover:bg-breeze hover:text-brand"
+          className="mt-auto hidden @2xl:flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-nowrap text-hint transition hover:bg-breeze hover:text-brand"
         >
           <UploadCloud className="size-[18px]" />
           发布中心
@@ -150,34 +159,49 @@ export function Market({ intent }: { intent: Intent }) {
             className="min-h-0 flex-1 overflow-auto overscroll-contain pb-5"
             key={section + category + query}
           >
-            {section === "discover" && !query && category === "全部" && (
-              <div className="relative isolate mb-5 overflow-hidden rounded-[18px] bg-blue-600 px-5 py-5 text-white @2xl:px-6">
-                <div
-                  className="wallpaper absolute inset-0 -z-20 bg-position-[center_39%]"
-                  data-wallpaper="dawn"
-                  role="presentation"
-                />
-                <div className="absolute inset-0 -z-10 bg-linear-to-r from-blue-900/65 via-blue-700/25 to-transparent" />
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-white/90">
-                  <ShieldCheck className="size-4" />
-                  壶天精选 · 创意
+            {section === "discover" &&
+              !query &&
+              category === "全部" &&
+              (source === "所有来源" || source === "壶天官方") && (
+                <div className="relative isolate mb-5 overflow-hidden rounded-[18px] bg-blue-600 px-5 py-5 text-white @2xl:px-6">
+                  <div
+                    className="wallpaper absolute inset-0 -z-20 bg-position-[center_39%]"
+                    data-wallpaper="dawn"
+                    role="presentation"
+                  />
+                  <div className="absolute inset-0 -z-10 bg-linear-to-r from-blue-900/65 via-blue-700/25 to-transparent" />
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-white/90">
+                    <ShieldCheck className="size-4" />
+                    壶天精选 · 创意
+                  </div>
+                  <h4 className="text-2xl font-semibold tracking-wide">拾色器</h4>
+                  <p className="mt-1 max-w-[75%] text-[13px] text-white/90">
+                    选一种喜欢的颜色，生成一组和谐的配色。
+                  </p>
+                  <Button
+                    size="sm"
+                    className="mt-4 rounded-full bg-white px-4 text-brand hover:bg-blue-50"
+                    onClick={() => setDetail("palette")}
+                  >
+                    查看应用
+                    <ArrowRight className="size-3.5" />
+                  </Button>
                 </div>
-                <h4 className="text-2xl font-semibold tracking-wide">拾色器</h4>
-                <p className="mt-1 max-w-[75%] text-[13px] text-white/90">
-                  选一种喜欢的颜色，生成一组和谐的配色。
-                </p>
-                <Button
-                  size="sm"
-                  className="mt-4 rounded-full bg-white px-4 text-brand hover:bg-blue-50"
-                  onClick={() => setDetail("palette")}
-                >
-                  查看应用
-                  <ArrowRight className="size-3.5" />
-                </Button>
-              </div>
-            )}
+              )}
             {section !== "updates" && (
               <div className="mb-2.5 flex flex-wrap items-center gap-1">
+                <select
+                  aria-label="应用来源"
+                  className="rounded-full border px-2 py-1 text-xs text-hint"
+                  value={source}
+                  onChange={(e) => setSource(e.target.value)}
+                >
+                  {["所有来源", "壶天官方", "社区发布", "我的发布"].map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
                 {["全部", ...categories].map((item) => (
                   <button
                     type="button"
@@ -258,7 +282,13 @@ export function Market({ intent }: { intent: Intent }) {
 }
 
 function Action({ app, details }: { app: CatalogApp; details?: () => void }) {
-  const { open, install, busy, installing } = useDesktop();
+  const { data, open, install, busy, installing } = useDesktop();
+  if (details && app.kind === "node" && !data.viewer.canRunNode)
+    return (
+      <Button size="sm" variant="outline" onClick={details}>
+        需启用容器
+      </Button>
+    );
   const updating = canUpdate(app);
   const ready = !!app.installed && !app.installed.removed && !updating;
   const loading = installing === app.id;
@@ -362,7 +392,14 @@ function Details({ app, back }: { app: CatalogApp; back: () => void }) {
         </p>
         {kind === "node" && !data.viewer.canRunNode && (
           <p className="rounded-lg bg-amber-50 p-3 text-amber-800">
-            当前账号未启用 Node.js 运行环境。可以下载，运行前需管理员开放容器权限。
+            当前账号未启用 Node.js 运行环境。可先下载，运行前需管理员授权。
+            <button
+              className="underline"
+              type="button"
+              onClick={() => open("settings", { section: "runtime" })}
+            >
+              检测运行环境
+            </button>
           </p>
         )}
         <p className="break-all font-mono text-[11px] leading-5 text-hint">
@@ -385,6 +422,7 @@ function Details({ app, back }: { app: CatalogApp; back: () => void }) {
           </Button>
         </div>
       )}
+      <Community key={app.id} app={app} />
       {!app.listed && app.installed?.removed && (
         <Button className="mt-4" onClick={() => open("trash")}>
           <PackagePlus />

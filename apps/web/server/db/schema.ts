@@ -10,7 +10,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { AppCategory, AppIcon, AppKind, Wallpaper } from "@/lib/market";
+import type { AppCategory, AppIcon, AppKind, Permission, Wallpaper } from "@/lib/market";
 
 const id = () => text("id").primaryKey();
 
@@ -93,6 +93,7 @@ export const apps = pgTable(
     icon: text("icon").$type<AppIcon>().notNull(),
     version: text("version").notNull(),
     isPublic: boolean("is_public").notNull().default(false),
+    review: text("review").notNull().default("approved"),
     listed: boolean("listed").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -113,6 +114,8 @@ export const releases = pgTable(
     version: text("version").notNull(),
     url: text("url"),
     format: text("format").$type<"html" | "cjs" | "mjs">(),
+    permissions: jsonb("permissions").$type<Permission[]>().notNull().default([]),
+    published: boolean("published").notNull().default(false),
     payload: text("payload").notNull(),
     digest: text("digest").notNull(),
     bytes: integer("bytes").notNull(),
@@ -125,6 +128,8 @@ export const desktops = pgTable("desktop", {
   userId: text("user_id")
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
+  preferences: jsonb("preferences").$type<Record<string, string>>(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }),
   wallpaper: text("wallpaper").$type<Wallpaper>().notNull().default("moon"),
   revision: integer("revision").notNull().default(0),
 });
@@ -169,5 +174,24 @@ export const documents = pgTable(
     })
       .onUpdate("cascade")
       .onDelete("cascade"),
+  ],
+);
+
+export const reviews = pgTable(
+  "market_review",
+  {
+    appId: text("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    rating: integer("rating").notNull(),
+    comment: text("comment").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.appId] }),
+    index("review_app").on(table.appId),
   ],
 );

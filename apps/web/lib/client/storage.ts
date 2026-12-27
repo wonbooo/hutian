@@ -70,25 +70,58 @@ export function dropPackage(viewer: string, id: string, release: Release) {
   ).catch(() => undefined);
 }
 
-export type LocalFile = { id: string; viewer: string; file: File };
-export function listFiles(viewer: string): Promise<LocalFile[]> {
+export type LocalFile = {
+  id: string;
+  viewer: string;
+  file: File;
+  parent?: string;
+  folder?: boolean;
+  deleted?: boolean;
+};
+export function entries(viewer: string): Promise<LocalFile[]> {
   return transactStore("files", "readonly", (store) => store.index("viewer").getAll(viewer));
 }
+export async function listFiles(viewer: string) {
+  return (await entries(viewer)).filter((item) => !item.folder && !item.deleted);
+}
 export function addFile(viewer: string, file: File) {
-  if (file.size > 20 * 1024 * 1024) throw new Error("单个文件不能超过 20 MB");
+  if (file.size > 20 * 1024 * 1024) throw Error("单个文件不能超过 20 MB");
   return transactStore("files", "readwrite", (store) =>
     store.add({ id: crypto.randomUUID(), viewer, file }),
   );
 }
-export function removeFile(id: string) {
-  return transactStore("files", "readwrite", (store) => store.delete(id));
+// 在同一事务内校验所有权与父目录，再提交整组变更。
+export async function modifyFiles(viewer: string, change: (rows: LocalFile[]) => LocalFile[]) {
+  const db = await openStorage();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("files", "readwrite");
+      const store = tx.objectStore("files");
+      const request = store.index("viewer").getAll(viewer);
+      request.onsuccess = () => {
+        try {
+          const rows: LocalFile[] = request.result;
+          const old = new Map(rows.map((row) => [row.id, row]));
+          const next = change(rows);
+          const kept = new Set(next.map((row) => row.id));
+          for (const row of rows) if (!kept.has(row.id)) store.delete(row.id);
+          for (const row of next) {
+            if (!old.has(row.id)) store.add(row);
+            else if (old.get(row.id) !== row) store.put(row);
+          }
+        } catch (error) {
+          tx.abort();
+          reject(error);
+        }
+      };
+      tx.onabort = () => reject(tx.error ?? Error("文件保存失败"));
+      tx.oncomplete = () => resolve();
+    });
+  } finally {
+    db.close();
+  }
 }
-
 export async function transferFiles(previous: string, next: string) {
-  const files = await listFiles(previous);
-  await Promise.all(
-    files.map((item) =>
-      transactStore("files", "readwrite", (store) => store.put({ ...item, viewer: next })),
-    ),
-  );
+  if (previous !== next)
+    await modifyFiles(previous, (rows) => rows.map((row) => ({ ...row, viewer: next })));
 }

@@ -27,7 +27,7 @@ import {
   shortcutsFor,
   updatePreferences,
 } from "@/lib/keyboard";
-import { isSystemApp, systemApps } from "@/lib/market";
+
 import { shortcutKey } from "@/lib/tools/preferences";
 import { useDesktop } from "./state";
 import { foreground, useWindows } from "./windows";
@@ -74,7 +74,7 @@ export function focusForeground() {
 }
 
 function useBindings(show: (popup: Popup) => void) {
-  const { data, open, notify, confirm } = useDesktop();
+  const { data, open, notify, confirm, requestClose } = useDesktop();
   const storageKey = shortcutKey(data.viewer.id);
   const [preferences, change] = useState<Preferences>(() => readPreferences(storageKey));
   const [editing, edit] = useState<ActionId>();
@@ -207,20 +207,8 @@ function useBindings(show: (popup: Popup) => void) {
         store.minimize(id);
         focusForeground();
         break;
-      case "close": {
-        const name = isSystemApp(id)
-          ? systemApps[id].name
-          : data.apps.find((app) => app.id === id)?.name;
-        confirm({
-          title: `关闭「${name ?? "当前窗口"}」？`,
-          body: "未保存的输入和正在运行的任务可能丢失。按 Esc 可以继续编辑。",
-          label: "关闭窗口",
-          onAccept: () => {
-            store.close(id);
-            focusForeground();
-          },
-        });
-      }
+      case "close":
+        requestClose(id, true, focusForeground);
     }
   });
   useEffect(() => {

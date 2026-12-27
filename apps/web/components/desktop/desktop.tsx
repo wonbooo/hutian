@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpFromLine,
+  Bell,
   ChevronDown,
   CloudCheck,
   Grid2X2,
@@ -17,6 +18,7 @@ import {
   Settings2,
   SlidersHorizontal,
   WifiOff,
+  Workflow,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useState } from "react";
@@ -134,6 +136,21 @@ function Workspace({
   const [popup, setPopup] = useState<"add" | "search">();
   const client = useQueryClient();
   const top = foreground(windows);
+  const [offline, disconnected] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    function launch(event: Event) {
+      if (!(event instanceof CustomEvent)) return;
+      const id = event.detail;
+      if (id === "search") setPopup("search");
+      else if (id === "freellm" || id === "notes") {
+        const has = data.apps.some((a) => a.id === id && a.installed && !a.installed.removed);
+        if (has) useWindows.getState().open(id);
+        else useWindows.getState().open("market", { detail: id });
+      }
+    }
+    window.addEventListener("hutian-open", launch);
+    return () => window.removeEventListener("hutian-open", launch);
+  }, [data.apps]);
   useEffect(() => {
     // 其他页面可能已经卸载了置顶应用，移除对应窗口并恢复下层焦点。
     const installed = new Set(
@@ -150,11 +167,17 @@ function Workspace({
         ),
       1000,
     );
-    const sync = () => void client.invalidateQueries({ queryKey: desktopKey });
+    const sync = () => {
+      disconnected(false);
+      void client.invalidateQueries({ queryKey: desktopKey });
+    };
+    const lost = () => disconnected(true);
+    window.addEventListener("offline", lost);
     window.addEventListener("online", sync);
     return () => {
       clearInterval(timer);
       window.removeEventListener("online", sync);
+      window.removeEventListener("offline", lost);
       useWindows.getState().clear();
     };
   }, [client]);
@@ -164,7 +187,7 @@ function Workspace({
       <KeyboardProvider show={setPopup}>
         <TopBar
           syncing={syncing || model.busy}
-          failed={failed}
+          failed={failed || offline}
           now={now}
           hasWindow={!!top}
           search={() => setPopup("search")}
@@ -232,7 +255,7 @@ function TopBar({
   hasWindow: boolean;
   search: () => void;
 }) {
-  const { data, open, notify } = useDesktop();
+  const { data, open, notify, profile, switchDesk, unread, readAll } = useDesktop();
   const [full, setFull] = useState(false);
   const client = useQueryClient();
   const reveal = useWindows.getState().reveal;
@@ -249,7 +272,7 @@ function TopBar({
   const control =
     "grid size-8 place-items-center rounded-lg text-white/95 transition hover:bg-white/16 [&_svg]:size-[17px]";
   return (
-    <header className="absolute inset-x-0 top-0 z-50 flex h-(--bar-height) items-center justify-between border-b border-white/12 bg-glass px-4 shadow-xs backdrop-blur-xl sm:px-5">
+    <header className="absolute inset-x-0 top-0 z-50 flex h-(--bar-height) items-center justify-between border-b border-white/12 bg-glass px-1 shadow-xs backdrop-blur-xl sm:px-5">
       <div className="flex items-center gap-1">
         <h1 className="mr-1.5">
           <button
@@ -264,12 +287,38 @@ function TopBar({
         </h1>
         <span className="mx-1 h-3.5 w-px bg-white/25 max-[480px]:hidden" />
         <DropdownMenu.Root>
-          <DropdownMenu.Trigger className={cn(menuButton, "max-[600px]:hidden")}>
-            桌面
+          <DropdownMenu.Trigger className={cn(menuButton, "max-w-24")} title="切换桌面">
+            <span className="truncate">{profile.names[profile.current]}</span>
             <ChevronDown className="size-3.5 opacity-75" />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content className="menu-panel" sideOffset={8} align="start">
+              <DropdownMenu.Label className="px-3 py-1 text-xs text-hint">
+                切换桌面
+              </DropdownMenu.Label>
+              {profile.names.map((name, i) => (
+                <DropdownMenu.Item
+                  className="menu-item"
+                  key={i.toString() + name}
+                  onSelect={() => switchDesk(i)}
+                >
+                  <Monitor />
+                  {name}
+                  {profile.current === i ? " ✓" : ""}
+                </DropdownMenu.Item>
+              ))}
+              <DropdownMenu.Separator className="my-1 border-b" />
+              <DropdownMenu.Item className="menu-item" onSelect={() => open("flows")}>
+                <Workflow />
+                工作流
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                className="menu-item"
+                onSelect={() => open("market", { section: "installed" })}
+              >
+                <Grid2X2 />
+                管理应用
+              </DropdownMenu.Item>
               <DropdownMenu.Item className="menu-item" onSelect={reveal}>
                 <Monitor />
                 {revealName}
@@ -316,11 +365,24 @@ function TopBar({
           坊市
         </button>
         <button type="button" className={menuButton} onClick={() => open("publish")}>
-          <ArrowUpFromLine className="size-3.5 sm:hidden" />
-          发布中心
+          <ArrowUpFromLine aria-label="发布中心" className="size-4 min-[481px]:hidden" />
+          <span className="max-[480px]:hidden">发布中心</span>
         </button>
       </div>
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+        <button
+          className={cn(control, "relative")}
+          title="通知中心"
+          type="button"
+          onClick={() => {
+            readAll();
+            open("inbox");
+          }}
+        >
+          <Bell />
+          {unread && <span className="absolute right-1 top-1 size-2 bg-amber-400 rounded-full" />}
+        </button>
+        {failed && <span className="text-xs">离线</span>}
         {hasWindow && (
           <time className="mr-1 text-[13px] font-medium tabular-nums max-[620px]:hidden">
             {clockText(now)}

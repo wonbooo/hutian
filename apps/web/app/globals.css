@@ -512,3 +512,35 @@
     transform: none;
   }
 }
+
+.dark {
+  color-scheme: dark;
+  --color-ink: #e5edff;
+  --color-hint: #acbdd7;
+  --color-breeze: #233756;
+  --color-brand: #6e92fc;
+  --color-slate-50: #111c2c;
+  --color-slate-100: #1e2d43;
+  --color-slate-200: #32435c;
+  --color-slate-300: #566b89;
+  --color-slate-500: #a2b2ce;
+  --color-slate-600: #bfcee7;
+  --color-slate-700: #d6e3f4;
+  --color-slate-800: #dce7fa;
+  --color-slate-900: #e0ebfe;
+  --color-blue-50: #21365a;
+  --color-blue-100: #253f64;
+  --color-blue-700: #afcaff;
+}
+.dark
+  :is(.app-window, .menu-panel, [role="dialog"], [role="alertdialog"])
+  :is(.bg-white, .bg-white\/90, .bg-white\/95):not(iframe, canvas),
+.dark :is(.menu-panel, [role="dialog"].bg-white, [role="alertdialog"].bg-white) {
+  background-color: #182538;
+}
+.dark .desktop-shade {
+  background-color: rgb(0 6 20 / 42%);
+}
+.dark .app-window :is(input, textarea, select) {
+  color-scheme: dark;
+}

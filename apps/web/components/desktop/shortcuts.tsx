@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ExternalLink,
+  Folder,
   Info,
   Keyboard,
   Pin,
@@ -59,12 +60,17 @@ function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
 }
 
 export function Shortcuts({ day, add }: { day: number | undefined; add: () => void }) {
-  const { data, open, change, busy } = useDesktop();
+  const [group, setGroup] = useState("");
+  const { data, open, change, busy, profile } = useDesktop();
   const { label, aria } = useKeyboard();
   const [dragged, setDragged] = useState<string>();
   const [over, setOver] = useState<string>();
   const local = installedApps(data.apps);
   const items = local.map((app) => app.id);
+  const groups = Array.from(
+    new Set(local.map((a) => profile.folders[a.id]).filter((v): v is string => !!v)),
+  );
+  const visible = local.filter((a) => (profile.folders[a.id] || "") === group);
   function move(from: string, to?: string) {
     if (!to || from === to || busy) return;
     void change({ action: "order", ids: reorder(items, from, to) });
@@ -101,7 +107,21 @@ export function Shortcuts({ day, add }: { day: number | undefined; add: () => vo
         <AppGlyph icon="market" className={icon} />
         <span className={title}>坊市</span>
       </button>
-      {local.map((app, i) => (
+      {(group ? [""] : groups).map((name) => (
+        <button
+          type="button"
+          key={name}
+          className={tile}
+          onKeyDown={moveFocus}
+          onClick={() => setGroup(name)}
+        >
+          <span className={cn(icon, "desktop-glass grid place-items-center rounded-[23%]")}>
+            <Folder className="size-[56%] fill-white/30" />
+          </span>
+          <span className={title}>{name || "返回桌面"}</span>
+        </button>
+      ))}
+      {visible.map((app, i) => (
         <ContextMenu.Root key={app.id}>
           <ContextMenu.Trigger asChild>
             <button
@@ -146,7 +166,7 @@ export function Shortcuts({ day, add }: { day: number | undefined; add: () => vo
               <span className={title}>{app.name}</span>
             </button>
           </ContextMenu.Trigger>
-          <ShortcutMenu app={app} prev={items[i - 1]} next={items[i + 1]} move={move} />
+          <ShortcutMenu app={app} prev={visible[i - 1]?.id} next={visible[i + 1]?.id} move={move} />
         </ContextMenu.Root>
       ))}
       <button
@@ -182,7 +202,7 @@ function ShortcutMenu({
   next?: string;
   move: (id: string, to?: string) => void;
 }) {
-  const { open, change, remove } = useDesktop();
+  const { open, change, remove, profile, update } = useDesktop();
   const { edit, label } = useKeyboard();
   const pinned = app.installed?.pinned;
   return (
@@ -202,6 +222,19 @@ function ShortcutMenu({
         <ContextMenu.Item className="menu-item" onSelect={() => open("market", { detail: app.id })}>
           <Info />
           应用详情
+        </ContextMenu.Item>
+        <ContextMenu.Item
+          className="menu-item"
+          onSelect={() => {
+            const name = window.prompt(
+              "文件夹名称，相同名称自动分组。留空移回桌面。",
+              profile.folders[app.id] || "",
+            );
+            if (name !== null) update({ folders: { ...profile.folders, [app.id]: name.trim() } });
+          }}
+        >
+          <Folder />
+          移入文件夹…
         </ContextMenu.Item>
         <ContextMenu.Item
           className="menu-item"

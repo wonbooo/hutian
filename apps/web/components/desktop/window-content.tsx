@@ -10,13 +10,14 @@ import { Focus } from "@/components/apps/focus";
 import { Market } from "@/components/market/market";
 import { Publisher } from "@/components/market/publish";
 import { Button } from "@/components/ui/button";
-import { type CatalogApp, installedApps, matches } from "@/lib/market";
+import { type CatalogApp, canUpdate, installedApps, matches } from "@/lib/market";
 import { AppGlyph } from "./icon";
 import { SandboxedApp } from "./runtime";
 import { Settings } from "./settings";
 import { useDesktop } from "./state";
 import type { WindowState } from "./windows";
 
+const Flows = dynamic(() => import("@/components/apps/flows"), { ssr: false });
 const FreeLlm = dynamic(() => import("@/components/apps/freellm/panel"), {
   ssr: false,
   loading: () => (
@@ -44,6 +45,10 @@ export function WindowContent({
   active: boolean;
 }) {
   switch (item.id) {
+    case "flows":
+      return <Flows text={item.intent.text} />;
+    case "inbox":
+      return <Inbox />;
     case "freellm":
       return <FreeLlm item={item} />;
     case "devtoys":
@@ -166,6 +171,38 @@ function Trash() {
           >
             彻底删除
           </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Inbox() {
+  const { data, history, clearHistory, open } = useDesktop();
+  const updates = data.apps.filter(canUpdate);
+  return (
+    <div className="bg-white p-5 min-h-full">
+      <div className="mb-4 flex justify-between items-center">
+        <h3 className="font-semibold">本次会话</h3>
+        <Button variant="ghost" disabled={!history.length} onClick={clearHistory}>
+          清空通知
+        </Button>
+      </div>
+      {updates.length > 0 && (
+        <Button onClick={() => open("market", { section: "updates" })}>
+          {updates.length} 个应用可更新
+        </Button>
+      )}
+      {!history.length && <p className="text-hint py-8 text-sm text-center">暂时没有新消息</p>}
+      {history.map((item) => (
+        <div key={item.key} className="border-b flex items-center gap-3 py-3 text-sm">
+          <time className="text-hint text-xs">{new Date(item.time).toLocaleTimeString()}</time>
+          <span className={item.error ? "text-rose-600" : "flex-1"}>{item.text}</span>
+          {item.openId && (
+            <Button size="sm" onClick={() => open(item.openId || "market")}>
+              打开
+            </Button>
+          )}
         </div>
       ))}
     </div>

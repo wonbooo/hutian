@@ -13,6 +13,7 @@ import { Dialog } from "radix-ui";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { installedApps, isSystemApp, kinds, matches, systemApps } from "@/lib/market";
+import { searchMatch } from "@/lib/search";
 import { bySuite, searchTools, suites } from "@/lib/tools/catalog";
 import { cn } from "@/lib/utils";
 import { AppGlyph } from "./icon";
@@ -165,7 +166,7 @@ export function SearchModal({ close }: { close: () => void }) {
   const keywords = term.trim().toLowerCase();
   const system = Object.keys(systemApps)
     .filter(isSystemApp)
-    .filter((id) => (systemApps[id].name + systemApps[id].description).includes(keywords))
+    .filter((id) => searchMatch(systemApps[id].name, systemApps[id].description, keywords))
     .map((id) => ({
       id,
       name: systemApps[id].name,

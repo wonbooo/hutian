@@ -102,6 +102,7 @@ export function Publisher({ intent }: { intent: Intent }) {
         ) : (
           <PublishForm
             initial={intent.section}
+            html={!editing ? intent.html : undefined}
             app={owned.find((app) => app.id === editing)}
             onSuccess={success}
             cancel={() => go("mine")}
@@ -139,17 +140,19 @@ function Field({
 }
 
 function PublishForm({
+  html,
   initial,
   app,
   onSuccess,
   cancel,
 }: {
+  html?: string;
   initial?: string;
   app?: CatalogApp;
   onSuccess: (id: string) => void;
   cancel: () => void;
 }) {
-  const { publish, busy, data, open } = useDesktop();
+  const { publish, busy, data, open, dirty } = useDesktop();
   const defaultKind = modes.find((mode) => mode.kind === (app?.kind ?? initial))?.kind ?? "service";
   const {
     control,
@@ -172,13 +175,14 @@ function PublishForm({
       kind: defaultKind,
       icon: initialIcon(app, defaultKind),
       url: app?.latest.url ?? "",
-      filename: "",
-      content: "",
+      filename: html ? "generated.html" : "",
+      content: html ?? "",
+      permissions: [],
     },
   });
-  const [kind, icon, filename, url] = useWatch({
+  const [kind, icon, filename, url, requested] = useWatch({
     control,
-    name: ["kind", "icon", "filename", "url"],
+    name: ["kind", "icon", "filename", "url", "permissions"],
   });
   const [reading, setReading] = useState(false);
   const readingId = useRef(0);
@@ -186,6 +190,7 @@ function PublishForm({
   const node = kind === "node";
   const sample = data.apps.find((item) => item.id === (node ? "node-demo" : "convert"));
   function setFile(label: string, content: string) {
+    setValue("permissions", []);
     setValue("filename", label);
     setValue("content", content);
     clearErrors(["filename", "content"]);
@@ -208,7 +213,23 @@ function PublishForm({
     try {
       if (file.size > maxPackageBytes) throw new Error("文件不能超过 1 MB");
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-      if (readingId.current === id) setFile(file.name, text);
+      if (readingId.current !== id) return;
+      if (file.name.toLowerCase().endsWith(".hutian")) {
+        const { parsePackage } = await import("@/lib/validation/package");
+        const pkg = parsePackage(text);
+        if (readingId.current !== id) return;
+        if (app && (app.kind !== pkg.kind || app.name !== pkg.name))
+          throw Error("名称或类型与当前应用不同");
+        setFile(pkg.filename, pkg.content);
+        setValue("kind", pkg.kind);
+        setValue("name", pkg.name);
+        setValue("description", pkg.description);
+        setValue("version", pkg.version);
+        setValue("icon", pkg.icon);
+        setValue("category", pkg.category);
+        setValue("permissions", pkg.permissions);
+      } else setFile(file.name, text);
+      dirty.current.add("publish");
     } catch (error) {
       if (readingId.current === id)
         setError("content", {
@@ -237,7 +258,10 @@ function PublishForm({
   });
   async function submit(values: PublishInput) {
     const result = await publish(values);
-    if (result) onSuccess(result.id);
+    if (result) {
+      dirty.current.delete("publish");
+      onSuccess(result.id);
+    }
   }
   return (
     <form
@@ -352,7 +376,7 @@ function PublishForm({
               ref={input}
               className="sr-only"
               type="file"
-              accept={node ? ".js,.mjs,.cjs" : ".html,.htm"}
+              accept={node ? ".js,.mjs,.cjs,.hutian" : ".html,.htm,.hutian"}
               onChange={(e) => {
                 void read(e.target.files?.[0]);
                 e.target.value = "";
@@ -388,6 +412,8 @@ function PublishForm({
             </Button>
           </div>
           <p className="mt-2 text-xs leading-5 text-hint">
+            支持多文件 .hutian 应用包。
+            {requested?.length ? `申请权限 ${requested.join("、")}。` : ""}
             {node
               ? "支持 .cjs、.js（CommonJS）或 .mjs。将依赖打入单文件，监听 process.env.PORT，GET / 返回自包含 HTML。"
               : "上传 UTF-8 单个 .html 文件，样式、脚本、图片需内嵌。运行时限制外部请求。"}{" "}
@@ -496,6 +522,13 @@ function PublishForm({
 
 function Published({ app, go }: { app: CatalogApp; go: (tab: string) => void }) {
   const { open, install, busy } = useDesktop();
+  if (app.review === "pending")
+    return (
+      <div className="text-center p-10">
+        <h3 className="font-semibold mb-4">{app.name} 已提交审核</h3>
+        <Button onClick={() => go("mine")}>我的发布</Button>
+      </div>
+    );
   const current = app.installed && !app.installed.removed;
   const ready = current && app.installed?.version === app.latest.version;
   return (
@@ -558,7 +591,13 @@ function Owned({ apps, go }: { apps: CatalogApp[]; go: (tab: string, id?: string
             </h3>
             <p className="mt-1 text-xs text-hint">
               {kinds[app.kind]} · {app.isPublic ? "公开" : "个人"} ·{" "}
-              {app.listed ? "已上架" : "已下架"}
+              {app.review === "pending"
+                ? "审核中"
+                : app.review === "rejected"
+                  ? "审核未通过"
+                  : app.listed
+                    ? "已上架"
+                    : "已下架"}
             </p>
           </div>
           <div className="flex gap-1.5">
@@ -571,7 +610,12 @@ function Owned({ apps, go }: { apps: CatalogApp[]; go: (tab: string, id?: string
               </Button>
             )}
             <Button
-              disabled={busy || (!app.listed && app.isPublic && !data.viewer.canPublish)}
+              disabled={
+                busy ||
+                app.review === "pending" ||
+                app.review === "rejected" ||
+                (!app.listed && app.isPublic && !data.viewer.canPublish)
+              }
               variant={app.listed ? "destructive" : "default"}
               onClick={() => {
                 const toggle = () =>

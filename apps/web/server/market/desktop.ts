@@ -17,6 +17,7 @@ const latestFields = {
   url: releases.url,
   digest: releases.digest,
   bytes: releases.bytes,
+  permissions: releases.permissions,
 };
 const installedFields = {
   version: pinnedRelease.version,
@@ -24,10 +25,15 @@ const installedFields = {
   url: pinnedRelease.url,
   digest: pinnedRelease.digest,
   bytes: pinnedRelease.bytes,
+  permissions: pinnedRelease.permissions,
 };
 
 const listedFor = (userId: string) =>
-  and(eq(apps.listed, true), or(eq(apps.isPublic, true), eq(apps.ownerId, userId)));
+  and(
+    eq(apps.review, "approved"),
+    eq(apps.listed, true),
+    or(eq(apps.isPublic, true), eq(apps.ownerId, userId)),
+  );
 const ownInstalls = (userId: string) =>
   and(eq(installations.userId, userId), eq(installations.appId, apps.id));
 
@@ -94,6 +100,7 @@ export async function loadDesktop(db: Database, viewer: Viewer): Promise<Desktop
         category: app.category,
         isPublic: app.isPublic,
         listed: app.listed,
+        review: app.review,
         official: !app.ownerId,
         owned: app.ownerId === userId,
         author: author ?? "壶天",
@@ -124,6 +131,12 @@ export async function readArtifact(db: Database, userId: string, id: string, ver
         releaseKey(id, version),
         or(
           and(eq(apps.version, version), listedFor(userId)),
+          and(
+            listedFor(userId),
+            isNull(installations.removedAt),
+            isNotNull(installations.appId),
+            or(eq(releases.published, true), eq(apps.ownerId, userId), isNull(apps.ownerId)),
+          ),
           and(eq(installations.version, version), isNull(installations.removedAt)),
         ),
       ),
@@ -155,8 +168,10 @@ export async function changeDesktop(
         .update(apps)
         .set({ listed: action.listed })
         .where(and(eq(apps.id, action.id), eq(apps.ownerId, userId)))
-        .returning({ isPublic: apps.isPublic });
+        .returning({ isPublic: apps.isPublic, review: apps.review });
       if (!changed) throw new AppError("无法管理此应用", 403);
+      if (action.listed && changed.review !== "approved")
+        throw new AppError("此应用需要管理员审核", 403);
       if (action.listed && changed.isPublic && !viewer.canPublish)
         throw new AppError("当前账号没有公开发布权限", 403);
       return;
@@ -189,10 +204,20 @@ export async function changeDesktop(
         await tx.update(installations).set({ removedAt: null, position }).where(where);
         return;
       }
+      if (action.rollback && (!current || current.removedAt))
+        throw new AppError("请先安装当前版本", 409);
       const [selected] = await tx
-        .select({ version: apps.version, digest: releases.digest })
+        .select({ version: releases.version, digest: releases.digest })
         .from(apps)
-        .innerJoin(releases, and(eq(releases.appId, apps.id), eq(releases.version, apps.version)))
+        .innerJoin(
+          releases,
+          action.rollback
+            ? and(
+                releaseKey(action.id, action.version),
+                or(eq(releases.published, true), eq(apps.ownerId, userId), isNull(apps.ownerId)),
+              )
+            : and(eq(releases.appId, apps.id), eq(releases.version, apps.version)),
+        )
         .where(and(eq(apps.id, action.id), listedFor(userId)))
         .for("share");
       if (!selected) throw new AppError("应用已下架或无权访问", 404);

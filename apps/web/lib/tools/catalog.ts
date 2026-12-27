@@ -1,3 +1,4 @@
+import { searchMatch } from "../search";
 export type ToolboxId = "devtoys" | "powertoys";
 export function isToolbox(id: string): id is ToolboxId {
   return id === "devtoys" || id === "powertoys";
@@ -121,9 +122,7 @@ export function searchTools(tools: readonly Tool[], query: string) {
     );
   }
   return tools
-    .filter((t) =>
-      terms.every((w) => [t.name, t.aliases, t.group, t.hint].join(" ").toLowerCase().includes(w)),
-    )
+    .filter((t) => searchMatch(t.name, [t.aliases, t.group, t.hint].join(" "), query))
     .sort((a, b) => score(a) - score(b));
 }
 export function detectText(value: string): ToolId[] {

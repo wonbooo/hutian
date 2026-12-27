@@ -1,8 +1,13 @@
-/**
- * 预加载脚本。
- *
- * 窗口里实际运行的是另一个源的远程页面，Electron 不会在跨源页面里执行
- * 这里的脚本，所以桌面端不向页面暴露任何能力。文件留着是因为 electron-vite
- * 的 preload 构建需要一个入口，以后若要给同源页面加桥接，从这里扩展。
- */
-export {};
+/// <reference lib="dom" />
+import { contextBridge, ipcRenderer } from "electron";
+
+// 连接界面只能调用下列有限动作。主进程再次验证实际发送方及 URL。
+if (location.protocol === "file:" && window.top === window) {
+  contextBridge.exposeInMainWorld("welcome", {
+    action: (action: string, value: string) => ipcRenderer.invoke("welcome", action, value),
+  });
+}
+if (window.top === window)
+  ipcRenderer.on("hutian-open", (_event, target: string) => {
+    window.dispatchEvent(new CustomEvent("hutian-open", { detail: target }));
+  });

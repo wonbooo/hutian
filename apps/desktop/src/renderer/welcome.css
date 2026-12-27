@@ -1,0 +1,102 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 20% 20%, #e6f6ff, transparent 53%),
+    linear-gradient(145deg, #e1e5f5, #ccd7fa 55%, #e8f5f7);
+  font:
+    15px / 1.6 system-ui,
+    "Microsoft YaHei";
+  color: #172648;
+}
+main {
+  width: min(500px, 95vw);
+  background: #ffffffec;
+  border: 1px solid white;
+  border-radius: 26px;
+  padding: 32px 40px 20px;
+  box-shadow: 0 17px 55px #3c4c8d20;
+}
+.brand {
+  font-size: 13px;
+  color: #325bb4;
+  font-weight: 650;
+}
+h1 {
+  margin: 12px 0 0;
+  font-weight: 620;
+}
+p,
+span,
+.line {
+  color: #52637e;
+  font-size: 14px;
+}
+p {
+  margin: 5px 0 21px;
+}
+button,
+input {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 12px;
+  border: 1px solid #d5e0f3;
+  background: white;
+  color: #1c428c;
+  padding: 10px 15px;
+}
+button:hover {
+  border-color: #325bb4;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+#local {
+  font-size: 17px;
+  width: 100%;
+  text-align: left;
+  font-weight: 600;
+  background: #eef5ff;
+  padding: 17px;
+}
+span {
+  display: block;
+  font-weight: 400;
+  font-size: 13px;
+  margin-top: 4px;
+}
+.line {
+  margin: 16px 0;
+  text-align: center;
+}
+label {
+  font-weight: 500;
+  font-size: 14px;
+}
+input {
+  display: block;
+  width: 100%;
+  cursor: text;
+  margin: 7px 0 18px;
+}
+footer {
+  display: flex;
+  gap: 10px;
+}
+#connect {
+  background: #255dda;
+  color: white;
+  flex: 1;
+}
+#status {
+  min-height: 28px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #385789;
+}

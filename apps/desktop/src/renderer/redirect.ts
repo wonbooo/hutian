@@ -1,9 +1,46 @@
-// 这个文件跑在渲染进程里，只做一件事：把窗口交到远程页面手上。
-// 地址由构建时注入。electron-vite 只暴露 RENDERER_VITE_ 前缀的变量，
-// 所以打包时设置的是 RENDERER_VITE_HUTIAN_WEB_URL，而不是 HUTIAN_WEB_URL。
-const DEV_WEB_URL = "http://localhost:3000";
+/// <reference lib="dom" />
+/// <reference lib="dom.iterable" />
+type Answer = { message: string; url?: string; local?: boolean };
+declare global {
+  interface Window {
+    welcome: { action: (kind: string, url: string) => Promise<Answer> };
+  }
+}
+function field<T extends HTMLElement>(id: string) {
+  const element = document.querySelector<T>(id);
+  if (!element) throw Error(`缺少控件 ${id}`);
+  return element;
+}
+const address = field<HTMLInputElement>("#url");
+const status = field<HTMLElement>("#status");
+const buttons = document.querySelectorAll("button");
+async function run(kind: string) {
+  status.textContent = kind === "local" ? "正在准备本机工作空间…" : "正在连接…";
+  buttons.forEach((b) => {
+    b.disabled = true;
+  });
+  try {
+    const result = await window.welcome.action(kind, address.value);
+    if (kind === "init") {
+      address.value = result.url ?? "";
+      const local = field<HTMLButtonElement>("#local");
+      local.hidden = !result.local;
+    }
+    status.textContent = result.message;
+  } catch {
+    status.textContent = "操作失败，请重试。";
+  } finally {
+    buttons.forEach((b) => {
+      b.disabled = false;
+    });
+  }
+}
+buttons.forEach((b) => {
+  b.onclick = () => void run(b.id);
+});
+address.onkeydown = (e) => {
+  if (e.key === "Enter") document.getElementById("connect")?.click();
+};
+void run("init");
 
-const configured = import.meta.env.RENDERER_VITE_HUTIAN_WEB_URL;
-const target = configured && configured.length > 0 ? configured : DEV_WEB_URL;
-
-window.location.replace(target);
+export {};

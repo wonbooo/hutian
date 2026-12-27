@@ -10,6 +10,8 @@ import { makeRelease } from "./catalog";
 export async function publish(db: Database, viewer: Viewer, input: PublishInput) {
   if (input.isPublic && !viewer.canPublish) throw new AppError("当前账号没有公开发布权限", 403);
   const ownerId = viewer.id;
+  const pending = !!viewer.moderated && input.isPublic;
+  const review = pending ? "pending" : "approved";
   const id = input.id ?? crypto.randomUUID();
   const url = input.kind === "service" ? new URL(input.url.trim()).href : null;
   const format =
@@ -64,13 +66,16 @@ export async function publish(db: Database, viewer: Viewer, input: PublishInput)
           icon: input.icon,
           version: input.version,
           isPublic: input.isPublic,
-          listed: true,
+          listed: !pending,
+          review,
         })
         .where(and(eq(apps.id, id), eq(apps.ownerId, ownerId)));
     } else {
       if (owned.length >= limit * 4) throw new AppError("已达到应用数量上限");
       await tx.insert(apps).values({
         id,
+        listed: !pending,
+        review,
         ownerId,
         name: input.name,
         description: input.description,
@@ -81,7 +86,11 @@ export async function publish(db: Database, viewer: Viewer, input: PublishInput)
         isPublic: input.isPublic,
       });
     }
-    await tx.insert(releases).values(release);
+    await tx.insert(releases).values({
+      ...release,
+      permissions: input.permissions ?? [],
+      published: input.isPublic && !pending,
+    });
     return id;
   });
 }

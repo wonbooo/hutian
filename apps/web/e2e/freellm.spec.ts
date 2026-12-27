@@ -244,6 +244,10 @@ test("取消生成和关窗会结束上游请求，限流提示不泄露上游�
   await expect(dialog.getByText("来自测试网关的", { exact: true })).toHaveCount(2);
   expect(requests.at(-1)).not.toContain("等待取消一");
   await btn(dialog, "关闭FreeLLM").click();
+  await page
+    .getByRole("dialog", { name: "关闭「FreeLLM」？" })
+    .getByRole("button", { name: "关闭窗口" })
+    .click();
   await expect.poll(() => cancellations).toContain("等待取消二");
 });
 
