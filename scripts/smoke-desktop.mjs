@@ -17,6 +17,8 @@ try {
     const executablePath = previous && !round ? previous : latest;
     const client = await _electron.launch({
       executablePath,
+      // Playwright 在 Linux 默认注入 --no-sandbox，发行版会拒绝这种启动方式。
+      chromiumSandbox: true,
       env,
       cwd: dirname(executablePath),
       args: [`--user-data-dir=${profile}`, "--disable-gpu"],
