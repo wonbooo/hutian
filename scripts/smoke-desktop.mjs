@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { _electron } from "@playwright/test";
@@ -34,7 +34,8 @@ try {
       if (!previous || round) assert.equal(app.version, metadata.version);
       else assert.notEqual(app.version, metadata.version);
       assert(app.packaged);
-      assert.equal(resolve(app.profile), profile);
+      // macOS 的 /var 指向 /private/var，Electron 可能已解析临时目录的符号链接。
+      assert.equal(await realpath(app.profile), await realpath(profile));
       if (!round) {
         await page.locator("#url").fill("http://example.org");
         await page.locator("#check").click();
